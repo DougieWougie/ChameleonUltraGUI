@@ -57,12 +57,22 @@ The Chameleon has eight slots, each with room for one NFC (HF) card and one 125 
 Opening the page does not change which slot is active; **Use this slot** does. The NFC and 125 kHz cards are listed separately, each with these actions:
 
 - **Turned on:** whether the Chameleon presents this card when the slot is in use.
-- **Name and card details:** rename it, change its type or identifier, and set emulation options.
+- **Name and card details:** see below.
 - **Edit stored data:** edit the card's contents (MIFARE Classic and Ultralight).
 - **Save a copy to my cards:** as a new card, over an existing saved card, or to a file.
 - **Replace with a saved card** and **Remove from slot.**
 
 An empty side offers **Load card**, which also makes the slot active.
+
+### Name and card details
+
+![How the card behaves, and reader data collection](../screenshots/slot-editor.png)
+
+Nothing changes until you tap **Save**.
+
+- **Card identity:** the name, type and ID numbers.
+- **How it behaves** (MIFARE Classic and Ultralight): what happens when a reader writes to the card, and magic card behaviour. A write can be saved, refused, pretended (the reader is told it worked but nothing changes) or kept until the Chameleon sleeps or changes slot.
+- **Reader data collected:** record the keys or passwords a reader tries. Turn it on, save, hold the Chameleon to the reader, then open this page again to recover keys or view passwords.
 
 ## Read
 

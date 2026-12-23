@@ -4,8 +4,8 @@ import 'package:chameleonultragui/gui/component/card_picker.dart';
 import 'package:chameleonultragui/gui/component/device_error.dart';
 import 'package:chameleonultragui/gui/component/section.dart';
 import 'package:chameleonultragui/gui/component/slot_load.dart';
-import 'package:chameleonultragui/gui/menu/dialogs/slot/edit.dart';
 import 'package:chameleonultragui/gui/menu/pages/dump_editor.dart';
+import 'package:chameleonultragui/gui/page/slot_editor.dart';
 import 'package:chameleonultragui/helpers/definitions.dart';
 import 'package:chameleonultragui/helpers/general.dart';
 import 'package:chameleonultragui/helpers/mifare_classic/general.dart';
@@ -99,16 +99,15 @@ class _SlotSettingsPageState extends State<SlotSettingsPage> {
 
   Future<void> _editDetails(Slot slot, TagFrequency frequency) => _run(
     () => _onThisSlot(
-      () => showDialog<void>(
-        context: context,
-        builder: (_) => SlotEditMenu(
-          name: slot.name(frequency),
-          isEnabled: slot.isEnabled(frequency),
-          slotType: slot.type(frequency),
-          frequency: frequency,
-          slot: widget.slot,
-          // The page reloads from the device once the editor closes.
-          update: (String name, TagFrequency frequency, TagType type) {},
+      () => Navigator.push(
+        context,
+        MaterialPageRoute<void>(
+          builder: (_) => SlotEditorPage(
+            slot: widget.slot,
+            frequency: frequency,
+            name: slot.name(frequency),
+            slotType: slot.type(frequency),
+          ),
         ),
       ),
     ),

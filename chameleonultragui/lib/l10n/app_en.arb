@@ -1007,5 +1007,49 @@
         "type": "String"
       }
     }
-  }
+  },
+  "slot_editor_title": "Card details",
+  "editor_card_section": "Card identity",
+  "editor_behaviour_section": "How it behaves",
+  "editor_reader_section": "Reader data collected",
+  "card_type": "Card type",
+  "uid_help": "The card's ID number",
+  "sak_help": "Tells a reader what kind of card this is (1 byte)",
+  "atqa_help": "The card's first reply to a reader (2 bytes)",
+  "ats_help": "An extra reply sent by some cards. Can be left empty",
+  "on_write_title": "When a reader writes to the card",
+  "write_keep": "Save the change",
+  "write_keep_hint": "Kept on the Chameleon, like a real card",
+  "write_refuse": "Refuse it",
+  "write_refuse_hint": "The reader is told the write failed",
+  "write_pretend": "Pretend to save it",
+  "write_pretend_hint": "The reader is told it worked, but nothing changes",
+  "write_temporary": "Keep it for now",
+  "write_temporary_hint": "Forgotten when the Chameleon sleeps or changes slot",
+  "gen1a_title": "Answer Gen1A magic commands",
+  "gen1a_hint": "Lets tools read and write the whole card without its keys",
+  "gen2_title": "Let readers change block 0",
+  "gen2_hint": "Block 0 holds the card ID. This is how a Gen2 magic card behaves",
+  "block0_title": "Take the ID from block 0",
+  "block0_hint": "Uses the UID, SAK and ATQA in the stored data instead of those above. 4-byte IDs only",
+  "page_magic_title": "Let readers change any page",
+  "page_magic_hint": "Including the card ID, like a magic card",
+  "prng_title": "Random number style",
+  "prng_hint": "What the card's challenge numbers look like to a reader",
+  "collect_keys_title": "Collect reader keys",
+  "collect_keys_hint": "Records a reader's login attempts so its keys can be worked out",
+  "collect_passwords_title": "Collect reader passwords",
+  "collect_passwords_hint": "Records the passwords a reader sends",
+  "collect_next": "Save, then hold the Chameleon to the reader. Come back here to see what was collected.",
+  "collected_count": "Collected: {count}",
+  "@collected_count": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "behaviour_after_save": "Save the new card type before changing how it behaves.",
+  "discard_title": "Discard changes?",
+  "keep_editing": "Keep editing"
 }

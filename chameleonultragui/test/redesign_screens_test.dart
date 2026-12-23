@@ -6,7 +6,8 @@ import 'dart:ui' as ui;
 
 import 'package:chameleonultragui/connector/serial_abstract.dart';
 import 'package:chameleonultragui/helpers/definitions.dart';
-import 'package:chameleonultragui/gui/menu/dialogs/slot/edit.dart';
+import 'package:chameleonultragui/gui/menu/pages/mfkey32.dart';
+import 'package:chameleonultragui/gui/page/slot_editor.dart';
 import 'package:chameleonultragui/gui/page/slot_settings.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
@@ -77,6 +78,25 @@ class _Device extends TraceCommunicator {
   @override
   Future<Uint8List> getEM410XEmulatorID() async =>
       Uint8List.fromList([0xDE, 0xAD, 0xBE, 0xEF, 0x42]);
+  @override
+  Future<CardData> mf1GetAntiCollData() async => CardData(
+    uid: Uint8List.fromList([0x04, 0xA1, 0xB2, 0xC3]),
+    atqa: Uint8List.fromList([0x04, 0x00]),
+    sak: 0x08,
+    ats: Uint8List(0),
+  );
+  @override
+  Future<EmulatorSettings> getMf1EmulatorSettings() async => EmulatorSettings(
+    isDetectionEnabled: true,
+    isGen1a: false,
+    isGen2: false,
+    isAntiColl: false,
+    writeMode: MifareWriteMode.normal,
+  );
+  @override
+  Future<Mf1PrngType> getMf1PrngType() async => Mf1PrngType.weak;
+  @override
+  Future<int> getMf1DetectionCount() async => 4;
   @override
   Future<CardData?> scan14443aTag() async => CardData(
     uid: Uint8List.fromList([0x04, 0x11, 0x22, 0x33]),
@@ -362,9 +382,9 @@ void main() {
 
     // The editor works on this slot, then the old one is selected again.
     await tapLast('Name and card details');
-    expect(find.byType(SlotEditMenu), findsOneWidget);
+    expect(find.byType(SlotEditorPage), findsOneWidget);
     expect(device.active, 0);
-    await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await t.tap(find.byType(BackButton));
     await t.pumpAndSettle();
     expect(device.active, 1);
 
@@ -378,6 +398,82 @@ void main() {
     await t.tap(find.widgetWithText(FilledButton, 'Remove'));
     await t.pumpAndSettle();
     expect(device.trace.first, startsWith('deleteSlotInfo:00'));
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('slot editor changes nothing until Save', (t) async {
+    await start(t);
+    await t.tap(tab('Slots'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Slot Settings').first);
+    await t.pumpAndSettle();
+
+    Future<void> open() async {
+      await t.tap(find.text('Name and card details').first);
+      await t.pumpAndSettle();
+    }
+
+    Future<void> choose(String label) async {
+      await t.ensureVisible(find.text(label));
+      await t.pumpAndSettle();
+      await t.tap(find.text(label));
+      await t.pumpAndSettle();
+    }
+
+    Iterable<String> sent() => device.trace
+        .map((line) => line.split(':').first)
+        .where((command) => command != 'setActiveSlot');
+
+    await open();
+    expect(find.text('Card identity'), findsOneWidget);
+    await shot(t, 'editor');
+    device.trace.clear();
+    await choose('Refuse it');
+    await shot(t, 'editor-behaviour');
+    await choose('Let readers change block 0');
+    await t.ensureVisible(find.text('Recover missing keys'));
+    await t.pumpAndSettle();
+    await shot(t, 'editor-reader');
+    expect(sent(), isEmpty);
+
+    // Leaving asks first, and discarding sends nothing.
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    expect(find.text('Discard changes?'), findsOneWidget);
+    await t.tap(find.text('Discard'));
+    await t.pumpAndSettle();
+    expect(find.byType(SlotEditorPage), findsNothing);
+    expect(device.active, 1);
+    expect(sent(), isEmpty);
+
+    // Key recovery reads the active slot, so it must still be this one.
+    await open();
+    await t.ensureVisible(find.text('Recover missing keys'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Recover missing keys'));
+    await t.pumpAndSettle();
+    expect(find.byType(Mfkey32Menu), findsOneWidget);
+    expect(device.active, 0);
+    await t.tap(find.byType(BackButton));
+    await t.pumpAndSettle();
+    expect(device.active, 0);
+
+    device.trace.clear();
+    await choose('Refuse it');
+    await t.tap(find.widgetWithText(FilledButton, 'Save'));
+    await t.pumpAndSettle();
+    expect(find.byType(SlotEditorPage), findsNothing);
+    expect(device.active, 1);
+    final commands = sent().toList();
+    expect(
+      commands,
+      containsAllInOrder([
+        'mf1SetAntiCollision',
+        'mf1SetWriteMode',
+        'saveSlotNicks',
+      ]),
+    );
+    expect(commands, isNot(contains('mf1SetGen2Mode')));
     expect(t.takeException(), isNull);
   });
 

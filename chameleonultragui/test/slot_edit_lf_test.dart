@@ -2,7 +2,7 @@ import 'dart:typed_data';
 
 import 'package:chameleonultragui/bridge/chameleon.dart';
 import 'package:chameleonultragui/generated/i18n/app_localizations.dart';
-import 'package:chameleonultragui/gui/menu/dialogs/slot/edit.dart';
+import 'package:chameleonultragui/gui/page/slot_editor.dart';
 import 'package:chameleonultragui/helpers/definitions.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
@@ -93,15 +93,15 @@ Future<void> _openSlotEdit(
         supportedLocales: AppLocalizations.supportedLocales,
         home: Builder(
           builder: (context) => ElevatedButton(
-            onPressed: () => showDialog(
-              context: context,
-              builder: (_) => SlotEditMenu(
-                name: 'Door',
-                isEnabled: true,
-                slotType: slotType,
-                frequency: TagFrequency.lf,
-                slot: 0,
-                update: (_, _, _) {},
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute<void>(
+                builder: (_) => SlotEditorPage(
+                  name: 'Door',
+                  slotType: slotType,
+                  frequency: TagFrequency.lf,
+                  slot: 0,
+                ),
               ),
             ),
             child: const Text('open'),
@@ -122,7 +122,7 @@ Future<void> _enter(WidgetTester tester, String label, String text) async {
 Future<void> _save(WidgetTester tester) async {
   await tester.tap(find.text('Save'));
   await tester.pumpAndSettle();
-  expect(find.byType(SlotEditMenu), findsNothing);
+  expect(find.byType(SlotEditorPage), findsNothing);
 }
 
 void main() {
