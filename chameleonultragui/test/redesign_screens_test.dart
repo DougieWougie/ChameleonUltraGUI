@@ -6,6 +6,8 @@ import 'dart:ui' as ui;
 
 import 'package:chameleonultragui/connector/serial_abstract.dart';
 import 'package:chameleonultragui/helpers/definitions.dart';
+import 'package:chameleonultragui/gui/menu/dialogs/slot/edit.dart';
+import 'package:chameleonultragui/gui/page/slot_settings.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
 import 'package:chameleonultragui/sync/sync_service.dart';
@@ -72,6 +74,9 @@ class _Device extends TraceCommunicator {
   @override
   Future<EM410XCard?> readEM410X() async =>
       EM410XCard.fromUID('DE AD BE EF 42');
+  @override
+  Future<Uint8List> getEM410XEmulatorID() async =>
+      Uint8List.fromList([0xDE, 0xAD, 0xBE, 0xEF, 0x42]);
   @override
   Future<CardData?> scan14443aTag() async => CardData(
     uid: Uint8List.fromList([0x04, 0x11, 0x22, 0x33]),
@@ -299,6 +304,81 @@ void main() {
       device.trace,
       containsAll(['setEM410XemulatorID:deadbeef88', 'saveSlotNicks:']),
     );
+  });
+
+  testWidgets('slot page: looking changes nothing, actions are spelled out', (
+    t,
+  ) async {
+    await start(t);
+    await t.tap(tab('Slots'));
+    await t.pumpAndSettle();
+    await t.tap(find.byTooltip('Slot Settings').first);
+    await t.pumpAndSettle();
+    expect(find.text('Slot 1'), findsOneWidget);
+    expect(find.text('Office door'), findsOneWidget);
+    expect(find.text('Mifare Classic 1K'), findsOneWidget);
+    expect(find.text('Use this slot'), findsOneWidget);
+    expect(device.trace, isEmpty);
+    expect(device.active, 1);
+    await shot(t, 'slot');
+
+    Future<void> tapLast(String label) async {
+      // A lingering "Card saved" message would cover the bottom rows.
+      ScaffoldMessenger.of(t.element(find.byType(SlotSettingsPage)))
+          .removeCurrentSnackBar();
+      await t.ensureVisible(find.text(label).last);
+      await t.pumpAndSettle();
+      await t.tap(find.text(label).last);
+      await t.pumpAndSettle();
+    }
+
+    // Copying the 125 kHz card selects the slot only while it is read.
+    await tapLast('Save a copy to my cards');
+    await shot(t, 'slot-copy');
+    await t.tap(find.text('Save as a new card'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextFormField), 'Gym copy');
+    await t.tap(find.widgetWithText(FilledButton, 'Save'));
+    await t.pumpAndSettle();
+    expect(device.active, 1);
+    final state = Provider.of<ChameleonGUIState>(
+      t.element(find.byType(MainPage)),
+      listen: false,
+    );
+    final copy = state.sharedPreferencesProvider.getCards().singleWhere(
+      (card) => card.name == 'Gym copy',
+    );
+    expect(copy.uid, 'DE AD BE EF 42');
+    expect(copy.tag, TagType.em410X);
+
+    // Replacing also puts the active slot back.
+    await tapLast('Replace with a saved card');
+    await t.tap(find.text('Spare fob'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Replace'));
+    await t.pumpAndSettle();
+    expect(device.trace, contains('setEM410XemulatorID:deadbeef88'));
+    expect(device.active, 1);
+
+    // The editor works on this slot, then the old one is selected again.
+    await tapLast('Name and card details');
+    expect(find.byType(SlotEditMenu), findsOneWidget);
+    expect(device.active, 0);
+    await t.tap(find.widgetWithText(TextButton, 'Cancel'));
+    await t.pumpAndSettle();
+    expect(device.active, 1);
+
+    device.trace.clear();
+    await tapLast('Remove from slot');
+    expect(find.text('Gym fob will be removed from slot 1.'), findsOneWidget);
+    await t.tap(find.text('Cancel'));
+    await t.pumpAndSettle();
+    expect(device.trace, isEmpty);
+    await tapLast('Remove from slot');
+    await t.tap(find.widgetWithText(FilledButton, 'Remove'));
+    await t.pumpAndSettle();
+    expect(device.trace.first, startsWith('deleteSlotInfo:00'));
+    expect(t.takeException(), isNull);
   });
 
   testWidgets('More reaches the other pages and Back returns', (t) async {

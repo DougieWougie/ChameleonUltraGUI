@@ -47,8 +47,22 @@ Without a Chameleon you can look around using **Settings → Developer → Demo 
 The Chameleon has eight slots, each with room for one NFC (HF) card and one 125 kHz (LF) card.
 
 - **Use** makes a slot the active one.
-- **Load card** copies one of your saved cards into the slot. If the slot already holds a card of that kind, you are asked before it is overwritten.
-- The sliders button opens the slot settings, where you can turn each side on or off, delete it, edit or export its data, and change emulation options.
+- **Load card** copies one of your saved cards into the slot and makes it active. If the slot already holds a card of that kind, you are asked before it is overwritten.
+- The sliders button opens the slot's own page (below).
+
+### A slot's page
+
+![The page for one slot](../screenshots/slot-settings.png)
+
+Opening the page does not change which slot is active; **Use this slot** does. The NFC and 125 kHz cards are listed separately, each with these actions:
+
+- **Turned on:** whether the Chameleon presents this card when the slot is in use.
+- **Name and card details:** rename it, change its type or identifier, and set emulation options.
+- **Edit stored data:** edit the card's contents (MIFARE Classic and Ultralight).
+- **Save a copy to my cards:** as a new card, over an existing saved card, or to a file.
+- **Replace with a saved card** and **Remove from slot.**
+
+An empty side offers **Load card**, which also makes the slot active.
 
 ## Read
 

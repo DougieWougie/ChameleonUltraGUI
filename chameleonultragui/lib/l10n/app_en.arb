@@ -976,5 +976,36 @@
   "value_block_keys_hint": "The keys unlock the card so it can be read.",
   "value_blocks_found": "Values on this card",
   "value_block_none_found": "No stored values found. To create one, pick an empty block under All blocks.",
-  "amount": "Amount"
+  "amount": "Amount",
+  "slot_no_card": "No card",
+  "slot_turned_on": "Turned on",
+  "slot_turned_on_hint": "The Chameleon presents this card when the slot is in use",
+  "slot_edit_details": "Name and card details",
+  "slot_edit_data": "Edit stored data",
+  "slot_save_copy": "Save a copy to my cards",
+  "slot_replace_card": "Replace with a saved card",
+  "remove_from_slot": "Remove from slot",
+  "remove_from_slot_title": "Remove this card?",
+  "remove_from_slot_body": "{name} will be removed from slot {slot}.",
+  "@remove_from_slot_body": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "slot": {
+        "type": "int"
+      }
+    }
+  },
+  "remove_action": "Remove",
+  "use_this_slot": "Use this slot",
+  "save_as_new_card": "Save as a new card",
+  "slot_action_failed": "That did not work: {error}",
+  "@slot_action_failed": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  }
 }

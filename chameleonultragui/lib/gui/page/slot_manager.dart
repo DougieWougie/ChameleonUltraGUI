@@ -1,8 +1,8 @@
 import 'dart:math';
 
-import 'package:chameleonultragui/gui/component/card_picker.dart';
 import 'package:chameleonultragui/gui/component/device_error.dart';
-import 'package:chameleonultragui/gui/menu/dialogs/slot/settings.dart';
+import 'package:chameleonultragui/gui/component/slot_load.dart';
+import 'package:chameleonultragui/gui/page/slot_settings.dart';
 import 'package:chameleonultragui/helpers/definitions.dart';
 import 'package:chameleonultragui/helpers/general.dart';
 import 'package:chameleonultragui/main.dart';
@@ -29,63 +29,6 @@ class SlotManagerPageState extends State<SlotManagerPage> {
     super.initState();
     _device = context.read<ChameleonGUIState>().device;
     WidgetsBinding.instance.addPostFrameCallback((_) => _device.refresh());
-  }
-
-  Future<void> _load(Slot slot) async {
-    final appState = context.read<ChameleonGUIState>();
-    final localizations = AppLocalizations.of(context)!;
-    final messenger = ScaffoldMessenger.of(context);
-
-    final card = await showCardPicker(
-      context,
-      appState.sharedPreferencesProvider.getCards(),
-    );
-    if (card == null || !mounted) return;
-
-    final frequency = chameleonTagToFrequency(card.tag);
-    if (slot.type(frequency) != TagType.unknown) {
-      final previous = slot.name(frequency);
-      final confirmed = await showDialog<bool>(
-        context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(localizations.replace_card_title),
-          content: Text(
-            localizations.replace_card_body(
-              previous.isEmpty
-                  ? chameleonTagToString(slot.type(frequency), localizations)
-                  : previous,
-              slot.index + 1,
-              card.name.isEmpty ? localizations.no_name : card.name,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(localizations.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(localizations.replace),
-            ),
-          ],
-        ),
-      );
-      if (confirmed != true) return;
-    }
-
-    // A deep link must not switch pages in the middle of a write.
-    appState.writeInProgress = true;
-    try {
-      await _device.writeCard(card, slot.index, unnamed: localizations.no_name);
-    } catch (e) {
-      appState.log!.e(e);
-      messenger.showSnackBar(
-        SnackBar(content: Text(localizations.write_failed(e.toString()))),
-      );
-    } finally {
-      appState.writeInProgress = false;
-      appState.changesMade();
-    }
   }
 
   @override
@@ -131,13 +74,14 @@ class SlotManagerPageState extends State<SlotManagerPage> {
                               : null,
                           busy: _device.writing != null,
                           onActivate: () => _device.activateSlot(slot.index),
-                          onLoad: () => _load(slot),
+                          onLoad: () =>
+                              loadCardIntoSlot(context, _device, slot),
                           onSettings: () async {
-                            await showDialog<void>(
-                              context: context,
-                              builder: (_) => SlotSettings(
-                                slot: slot.index,
-                                refresh: _device.refresh,
+                            await Navigator.push(
+                              context,
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    SlotSettingsPage(slot: slot.index),
                               ),
                             );
                             await _device.refresh();
