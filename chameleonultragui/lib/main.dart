@@ -472,7 +472,7 @@ class _MainPageState extends State<MainPage> {
     return MaterialApp(
       navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
-      title: 'Chameleon Ultra GUI', // App Name
+      title: 'Anole', // App Name
       locale: widget.sharedPreferencesProvider.getLocale(),
       localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,

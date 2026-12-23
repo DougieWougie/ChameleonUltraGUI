@@ -408,7 +408,7 @@ class SettingsMainPageState extends State<SettingsMainPage> {
                                   final path = await FilePicker.saveFile(
                                     dialogTitle:
                                         '${localizations.output_file}:',
-                                    fileName: 'ChameleonUltraGUISettings.json',
+                                    fileName: 'AnoleSettings.json',
                                     bytes: const Utf8Encoder().convert(
                                       appState.sharedPreferencesProvider
                                           .dumpSettingsToJson(),
@@ -562,12 +562,13 @@ class SettingsMainPageState extends State<SettingsMainPage> {
                                     child: Column(
                                       children: [
                                         const Text(
-                                          'Chameleon Ultra GUI',
+                                          'Anole',
                                           style: TextStyle(
                                             fontWeight: FontWeight.bold,
                                           ),
                                         ),
                                         Text(localizations.about_text),
+                                        Text(localizations.about_based_on),
                                         const SizedBox(height: 10),
                                         Text('${localizations.version}:'),
                                         Text(
