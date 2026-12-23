@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 
 import 'package:chameleonultragui/connector/serial_abstract.dart';
 import 'package:chameleonultragui/helpers/definitions.dart';
+import 'package:chameleonultragui/gui/component/section.dart';
 import 'package:chameleonultragui/gui/menu/pages/mfkey32.dart';
 import 'package:chameleonultragui/gui/page/slot_editor.dart';
 import 'package:chameleonultragui/gui/page/slot_settings.dart';
@@ -29,6 +30,7 @@ const _screenshots = bool.fromEnvironment('SCREENSHOTS');
 class _Device extends TraceCommunicator {
   int active = 1;
   bool reader = false;
+  bool classic = false;
 
   @override
   Future<FirmwareVersion> getFirmwareVersion() async =>
@@ -101,11 +103,11 @@ class _Device extends TraceCommunicator {
   Future<CardData?> scan14443aTag() async => CardData(
     uid: Uint8List.fromList([0x04, 0x11, 0x22, 0x33]),
     atqa: Uint8List.fromList([0x04, 0x00]),
-    sak: 0x20,
+    sak: classic ? 8 : 0x20,
     ats: Uint8List(0),
   );
   @override
-  Future<bool> detectMf1Support() async => false;
+  Future<bool> detectMf1Support() async => classic;
   // A card that answers none of the Ultralight probes.
   @override
   Future<Uint8List> send14ARaw(
@@ -553,6 +555,39 @@ void main() {
       contains('Shed'),
     );
   });
+
+  for (final (type, action, name) in [
+    ('Mifare Classic', 'Find keys', 'read-classic'),
+    ('Ultralight', 'Read with key', 'read-ultralight'),
+  ]) {
+    testWidgets('$type actions are grouped in a Keys card', (t) async {
+      await start(t);
+      device.classic = type == 'Mifare Classic';
+      await t.tap(tab('Read'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(FilledButton, 'Read').first);
+      await t.pumpAndSettle();
+      if (!device.classic) {
+        await t.tap(find.byTooltip('Override card type'));
+        await t.pumpAndSettle();
+        final option = find.widgetWithText(SimpleDialogOption, type);
+        await t.ensureVisible(option);
+        await t.tap(option);
+        await t.pumpAndSettle();
+      }
+
+      final button = find.widgetWithText(FilledButton, action);
+      final card = find.ancestor(of: button, matching: find.byType(Section));
+      expect(card, findsOneWidget);
+      expect(
+        find.descendant(of: card, matching: find.text('Keys')),
+        findsOneWidget,
+      );
+      await t.ensureVisible(button);
+      await t.pumpAndSettle();
+      await shot(t, name);
+    });
+  }
 
   testWidgets('saved cards: rows, actions menu and deletion', (t) async {
     await start(t);

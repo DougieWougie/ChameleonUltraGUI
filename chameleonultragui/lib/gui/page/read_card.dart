@@ -1,5 +1,6 @@
 import 'package:chameleonultragui/gui/component/mifare/classic.dart';
 import 'package:chameleonultragui/gui/component/error_message.dart';
+import 'package:chameleonultragui/gui/component/section.dart';
 import 'package:chameleonultragui/gui/component/mifare/ultralight.dart';
 import 'package:chameleonultragui/helpers/definitions.dart';
 import 'package:chameleonultragui/helpers/general.dart';
@@ -498,12 +499,24 @@ class ReadCardPageState extends State<ReadCardPage> {
             onSave: () => _askNameAndSave(saveHFCard),
           ),
         if (isMifareClassic(hfInfo.type))
-          MifareClassicHelper(mfcInfo: mfcInfo, hfInfo: hfInfo),
+          _keysCard(
+            localizations,
+            MifareClassicHelper(
+              mfcInfo: mfcInfo,
+              hfInfo: hfInfo,
+              showTitle: false,
+            ),
+          ),
         if (isMifareUltralight(hfInfo.type))
-          MifareUltralightHelper(hfInfo: hfInfo),
+          _keysCard(localizations, MifareUltralightHelper(hfInfo: hfInfo)),
       ],
     );
   }
+
+  Widget _keysCard(AppLocalizations localizations, Widget child) => Section(
+    title: localizations.keys,
+    children: [Padding(padding: const EdgeInsets.all(16), child: child)],
+  );
 
   Widget _buildLF(AppLocalizations localizations) {
     final card = lfInfo.card;
