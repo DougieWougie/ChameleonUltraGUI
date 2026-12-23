@@ -225,6 +225,14 @@ void main() {
         await precacheImage((element.widget as Image).image, element);
       }
     });
+    // Tests draw shadows as black outlines unless told otherwise.
+    void repaint(Element element) {
+      element.renderObject?.markNeedsPaint();
+      element.visitChildren(repaint);
+    }
+
+    debugDisableShadows = false;
+    repaint(t.element(find.byKey(boundary)));
     await t.pumpAndSettle();
     await t.runAsync(() async {
       final render =
@@ -235,6 +243,7 @@ void main() {
         ..createSync(recursive: true)
         ..writeAsBytesSync(png!.buffer.asUint8List());
     });
+    debugDisableShadows = true;
   }
 
   Finder tab(String label) => find.descendant(
@@ -306,6 +315,29 @@ void main() {
     await t.binding.handlePopRoute();
     await t.pumpAndSettle();
     expect(find.text('72%'), findsOneWidget);
+  });
+
+  testWidgets('a fuller card library, for the documentation', (t) async {
+    await start(t);
+    final state = Provider.of<ChameleonGUIState>(
+      t.element(find.byType(MainPage)),
+      listen: false,
+    );
+    state.sharedPreferencesProvider.setCards([
+      for (final (name, uid, tag) in [
+        ('Office door', '04 A1 B2 C3', TagType.mifare1K),
+        ('Gym fob', 'DE AD BE EF 42', TagType.em410X),
+        ('Bus pass', '04 11 22 33 44 55 66', TagType.ultralight),
+        ('Garage', 'DE AD BE EF 17', TagType.em410X),
+        ('Spare fob', 'DE AD BE EF 88', TagType.em410X),
+      ])
+        CardSave(uid: uid, name: name, tag: tag),
+    ]);
+    state.changesMade();
+    await t.tap(tab('Cards'));
+    await t.pumpAndSettle();
+    expect(find.text('Bus pass'), findsOneWidget);
+    await shot(t, 'library');
   });
 
   testWidgets('dark theme', (t) async {

@@ -1,61 +1,65 @@
-# Chameleon Ultra GUI
-A GUI for the Chameleon Ultra/Chameleon Lite written in Flutter for cross platform operation
+# Anole
 
-[![Auto build](https://github.com/GameTec-live/ChameleonUltraGUI/actions/workflows/build-app.yml/badge.svg)](https://github.com/GameTec-live/ChameleonUltraGUI/actions/workflows/build-app.yml) 
-[![Open collective](https://opencollective.com/chameleon-ultra-gui/tiers/badge.svg)](https://opencollective.com/chameleon-ultra-gui#support)
-[![Crowdin](https://badges.crowdin.net/chameleonultragui/localized.svg)](https://crowdin.com/project/chameleonultragui)
+A redesigned version of [Chameleon Ultra GUI](https://github.com/GameTec-live/ChameleonUltraGUI), the app for the Chameleon Ultra and Chameleon Lite, written in Flutter.
 
-### [Full documentation here](https://github.com/GameTec-live/ChameleonUltraGUI/tree/main/docs)
+Anole is a personal fork. It is not made or supported by the Chameleon Ultra GUI team, so please report problems with it here rather than to them.
 
-## Installation
+| Device | Slots | Read | Saved cards |
+| --- | --- | --- | --- |
+| ![The Device screen, showing connection, battery, mode and the active slot](screenshots/device.png) | ![The Slots screen, listing the card in each slot](screenshots/slots.png) | ![The Read screen after reading a card](screenshots/read.png) | ![The Saved Cards screen](screenshots/cards.png) |
 
-#### Windows
+| Write | Tools | Card balances | Device settings |
+| --- | --- | --- | --- |
+| ![Choosing the type of blank card to write](screenshots/write.png) | ![The grouped list of tools](screenshots/tools.png) | ![Stored values on a MIFARE Classic card](screenshots/card-balances.png) | ![Button, light, Bluetooth and firmware settings](screenshots/device-settings.png) |
 
-Download the installer [here](https://github.com/GameTec-live/ChameleonUltraGUI/releases/download/dev/windows-installer.zip)
+The screenshots are rendered from the app's own screens with a simulated Chameleon and made-up cards.
 
-Or, [portable version](https://github.com/GameTec-live/ChameleonUltraGUI/releases/download/dev/windows.zip)
+## What is different
 
+- A Material 3 Expressive layout, with a bottom bar on phones and a side rail on wider screens.
+- Redesigned Device, Slots, Read, Write, Saved Cards, Tools and Settings screens. Device settings have their own page.
+- Plainer wording: for example "Key lists" instead of "Dictionaries" and "Card balances" instead of "Live value blocks".
+- Loading a card into an occupied slot asks before overwriting it.
+- Exporting and importing settings tells you whether it worked.
+- Fixes loading a MIFARE Classic card with empty blocks into a slot, which put later data in the wrong blocks.
+- A new name, icon and Android app ID (`com.dougiewougie.anole`), so it installs alongside the original app.
 
-#### Linux
+The new wording is in English only. Other languages keep the original wording, and new text appears in English. Some screens, including the slot and card editors, Sync and some tool dialogs, still look as they did.
 
-Download the build matching your Linux system architecture (`uname -m`: `x86_64` = x64, `aarch64` = ARM64).
+**[How to use Anole](docs/README.md)**
 
-| Package | x64 (Intel / AMD) | ARM64 (AArch64) |
-| --- | --- | --- |
-| Debian-based (.deb) | [Download](https://github.com/GameTec-live/ChameleonUltraGUI/releases/download/dev/linux-debian.zip) | [Download](https://github.com/GameTec-live/ChameleonUltraGUI/releases/download/dev/linux-debian-arm64.zip) |
-| Portable | [Download](https://github.com/GameTec-live/ChameleonUltraGUI/releases/download/dev/linux.zip) | [Download](https://github.com/GameTec-live/ChameleonUltraGUI/releases/download/dev/linux-arm64.zip) |
-| Portable legacy (built on Ubuntu 20.04 LTS) | [Download](https://github.com/GameTec-live/ChameleonUltraGUI/releases/download/dev/linux-legacy.zip) | [Download](https://github.com/GameTec-live/ChameleonUltraGUI/releases/download/dev/linux-legacy-arm64.zip) |
+## Building
 
-- [Arch-based](https://aur.archlinux.org/packages/chameleonultragui-git)
-- [Flathub (Not built in our CI, updates may be slower)](https://flathub.org/apps/run.chameleon.chameleonultragui)
+There are no prebuilt downloads. Anole has been built and tried on Android only; the desktop and iOS targets from the original project are still in the source but have not been checked, and iOS still uses the original name and icon.
 
-#### macOS / iOS / iPadOS
+You need [Flutter](https://docs.flutter.dev/get-started/install) 3.47 or newer, JDK 21 and the Android SDK.
 
-Download it from Apple App Store: [Chameleon Ultra GUI](https://apps.apple.com/app/chameleon-ultra-gui/id6462919364)
+```sh
+cd chameleonultragui
+flutter pub get
+flutter build apk --debug
+```
 
-Or, you can join TestFlight to get builds earlier: [Chameleon Ultra GUI - TestFlight](https://testflight.apple.com/join/UgwgfMqo)
+The APK is written to `build/app/outputs/flutter-apk/app-debug.apk`.
 
-#### Android
+A debug build is signed with your local debug key. Android will only update an installed app with a build signed by the same key, so keep that key; uninstalling the app deletes its saved cards and settings.
 
-Download it from Google Play Store: [Chameleon Ultra GUI](https://play.google.com/store/apps/details?id=io.chameleon.ultra)
+To run the tests, use `flutter test`. Some need the native recovery library to be built for your computer first and fail without it. To regenerate the screenshots in `build/screenshots/`:
 
-Or, plain [APK](https://github.com/GameTec-live/ChameleonUltraGUI/releases/download/dev/apk.zip) (not signed, incompatible with Google Play version)
+```sh
+flutter test test/redesign_screens_test.dart --dart-define=SCREENSHOTS=true
+```
 
-#### Pending stores:
-- F-Store: not yet
-- Chocolatey (Windows): not yet
+## Coming from Chameleon Ultra GUI
 
-Note: Under some Linux systems, especially ones running KDE desktop environments, you may need to install the `zenity` package for the file picker to work correctly.
+Anole keeps its data separately from the original app. To bring your saved cards and settings over, open **Settings → Export settings** in the old app, then **Settings → Import settings** in Anole. Check that they arrived before uninstalling the old app.
 
-Key:
-- apk: Android APK, download and install either via ADB or your app/file manager of choice
-- linux / linux-arm64: zip file containing the x64 / ARM64 Linux build, either run the binary manually or install using cmake
-- linux-legacy / linux-legacy-arm64: corresponding Linux builds made on Ubuntu 20.04 LTS, suited for users on old glibc
-- linux-debian / linux-debian-arm64: Debian packages for amd64 / arm64, download and install with dpkg or apt
-- windows: zip file containing windows build, run the binary manually
-- windows-installer: NSIS based Windows Installer, Installs the Windows build and creates Shortcuts
+While both are installed, Android may ask which one should open when you plug in the Chameleon.
 
-#### Note for Linux users:
+## Linux notes
+
+Under some Linux systems, especially ones running KDE desktop environments, you may need to install the `zenity` package for the file picker to work correctly.
+
 You might need to add your user to the `dialout` or, on Arch Linux, to the `uucp` group for the app to talk to the device. If your user is not in this group, you may get serial or permission errors.
 It is also highly recommended to either uninstall or disable ModemManager (`sudo systemctl disable --now modemmanager`) as many distros ship ModemManager and it may interfere with communication.
 
@@ -68,43 +72,10 @@ The app can sync settings, saved cards, dictionaries and plugins between devices
 - [KSEC](https://labs.ksec.co.uk/product/proxgrind-chameleon-ultra/)
 - [Lab401](https://lab401.com/products/chameleon-ultra)
 
-## Contributing
-Contributions are welcome, most stuff that needs to be done can either be found in our [issues](https://github.com/GameTec-live/ChameleonUltraGUI/issues) or on the [Project board](https://github.com/users/GameTec-live/projects/2)
+## Credits and license
 
-### Special thanks to [St.Ricky](https://github.com/Saint-Ricky) for designing the App icons
+Anole is built on [Chameleon Ultra GUI](https://github.com/GameTec-live/ChameleonUltraGUI) by GameTec-live and contributors, with app icons for the original by [St.Ricky](https://github.com/Saint-Ricky). Anole's changes were made in December 2026. Like the original, it is licensed under [GPL-3.0](LICENSE).
 
-## Translations
+"Chameleon Ultra GUI", "Chameleon" and other trademarks belong to their owners.
 
-If you want to collaborate by adding your language to the application, you can do it through [our Crowdin project](https://crowdin.com/project/chameleonultragui). Do not contribute files into `chameleonultragui/lib/l10n/app_*.arb`. All translations should be added only to Crowdin. If your language is missing, you can create issue and ask to enable it. "Chameleon Ultra GUI", "Chameleon" and other trademarks should not be translated.
-
-## Screenshots
-![Connect Page](/screenshots/1.png)
-![Home Page](/screenshots/2.png)
-![Home Page Settings](/screenshots/3.png)
-![Slot Manager Page](/screenshots/4.png)
-![Slot Manager Saved Cards](/screenshots/5.png)
-![Saved Cards Page](/screenshots/6.png)
-![Read Card Page](/screenshots/7.png)
-![Read Card Page Mifare Classic](/screenshots/8.png)
-
-## Donate
-You want to support us and donate? Thank you, you make it possible for us to keep this app free and make it easier to publish this app on the Apple App Store.
-
-You have the following options:
-
-Open Collective: [Chameleon Ultra GUI](https://opencollective.com/chameleon-ultra-gui)
-
-Crypto Currencies if your into that jam (Although open collective is preferred):
-- BTC: bc1qrcd4ctxagaxsetyhpzc08d2upl0mh498gp3lkl
-- ETH: 0x0f20e505E9e534236dF4390DcFfD5C4A03C0eec7
-
-
-## Star History
-
-<a href="https://star-history.dera.page/#GameTec-live/ChameleonUltraGUI&type=date">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://star-history.dera.page/svg?repos=GameTec-live/ChameleonUltraGUI&type=Timeline&theme=dark" />
-    <source media="(prefers-color-scheme: light)" srcset="https://star-history.dera.page/svg?repos=GameTec-live/ChameleonUltraGUI&type=Timeline" />
-    <img alt="Star History Chart" src="https://star-history.dera.page/svg?repos=GameTec-live/ChameleonUltraGUI&type=Timeline" />
-  </picture>
-</a>
+If the app is useful to you, consider supporting the original project on [Open Collective](https://opencollective.com/chameleon-ultra-gui), and translating it through [their Crowdin project](https://crowdin.com/project/chameleonultragui). Text added in Anole is not on Crowdin.

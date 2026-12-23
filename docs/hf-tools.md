@@ -1,7 +1,7 @@
 # Active authentication traces
 
 Connect a Chameleon Ultra with firmware advertising command 2017, then open
-**Tools → Active authentication trace**.
+**Tools → Test a card key**.
 
 Enter a block (0–255), Key A or B, a six-byte hexadecimal key, and a polling
 timeout (1–30000 ms). Present only the intended card because firmware selects
