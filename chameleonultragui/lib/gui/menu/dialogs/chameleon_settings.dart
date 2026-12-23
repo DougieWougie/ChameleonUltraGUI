@@ -1,12 +1,12 @@
 import 'package:chameleonultragui/connector/serial_abstract.dart';
 import 'package:chameleonultragui/gui/component/error_page.dart';
 import 'package:chameleonultragui/gui/component/long_press_threshold_input.dart';
-import 'package:chameleonultragui/gui/component/toggle_buttons.dart';
+import 'package:chameleonultragui/gui/component/section.dart';
 import 'package:chameleonultragui/helpers/definitions.dart';
 import 'package:chameleonultragui/helpers/flash.dart';
 import 'package:chameleonultragui/helpers/general.dart';
 import 'package:chameleonultragui/helpers/validators.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:chameleonultragui/main.dart';
@@ -14,6 +14,7 @@ import 'package:chameleonultragui/main.dart';
 // Localizations
 import 'package:chameleonultragui/generated/i18n/app_localizations.dart';
 
+/// Settings stored on the Chameleon itself. Changes are saved as they are made.
 class ChameleonSettings extends StatefulWidget {
   const ChameleonSettings({super.key});
 
@@ -23,14 +24,25 @@ class ChameleonSettings extends StatefulWidget {
 
 class ChameleonSettingsState extends State<ChameleonSettings> {
   late final Future<DeviceSettings> _settingsFuture;
+  final _wakeTimeForm = GlobalKey<FormState>();
+  final _pinForm = GlobalKey<FormState>();
+  final _wakeTime = TextEditingController();
+  final _pin = TextEditingController();
 
   @override
   void initState() {
     super.initState();
-    _settingsFuture = getSettingsData();
+    _settingsFuture = _load();
   }
 
-  Future<DeviceSettings> getSettingsData() async {
+  @override
+  void dispose() {
+    _wakeTime.dispose();
+    _pin.dispose();
+    super.dispose();
+  }
+
+  Future<DeviceSettings> _load() async {
     var appState = context.read<ChameleonGUIState>();
     DeviceSettings settings;
     try {
@@ -44,517 +56,447 @@ class ChameleonSettingsState extends State<ChameleonSettings> {
     try {
       var capabilities = await appState.communicator!.getDeviceCapabilities();
       if (capabilities.contains(ChameleonCommand.getLongPressThreshold.value)) {
-        settings.longPressThreshold =
-            await appState.communicator!.getLongPressThreshold();
+        settings.longPressThreshold = await appState.communicator!
+            .getLongPressThreshold();
       }
     } catch (_) {}
 
+    _pin.text = settings.key;
+    _wakeTime.text = settings.wakeTimeSeconds?.toString() ?? '';
     return settings;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    var appState = context.watch<ChameleonGUIState>();
-    var localizations = AppLocalizations.of(context)!;
-    var scaffoldMessenger = ScaffoldMessenger.of(context);
-    final buttonActions = [
+  void _notify(ScaffoldMessengerState messenger, String message) {
+    messenger
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  /// Sends a change to the device, saves it, then records it in the page.
+  Future<void> _change(Future<void> Function() send, VoidCallback apply) async {
+    final appState = context.read<ChameleonGUIState>();
+    final messenger = ScaffoldMessenger.of(context);
+    final localizations = AppLocalizations.of(context)!;
+    try {
+      await send();
+      await appState.communicator!.saveSettings();
+    } catch (e) {
+      _notify(messenger, '${localizations.error}: $e');
+      return;
+    }
+    if (mounted) setState(apply);
+    appState.changesMade();
+  }
+
+  Future<bool> _confirm(String title, String message) async {
+    final localizations = AppLocalizations.of(context)!;
+    return await showDialog<bool>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(title),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, false),
+                child: Text(localizations.no),
+              ),
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext, true),
+                child: Text(localizations.yes),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  void _close() {
+    if (mounted) Navigator.maybePop(context);
+  }
+
+  Future<void> _enterDfu() async {
+    final appState = context.read<ChameleonGUIState>();
+    await appState.communicator!.enterDFUMode();
+    appState.connector!.performDisconnect();
+    _close();
+    appState.changesMade();
+  }
+
+  /// Leaves this page and installs firmware, reporting on the screen below.
+  Future<void> _flash({required bool fromFile}) async {
+    final appState = context.read<ChameleonGUIState>();
+    final messenger = ScaffoldMessenger.of(context);
+    final localizations = AppLocalizations.of(context)!;
+    final device = chameleonDeviceName(appState.connector!.device);
+    _close();
+    if (!fromFile) {
+      _notify(messenger, localizations.downloading_fw(device));
+    }
+    try {
+      if (fromFile) {
+        await flashFirmwareZip(appState, scaffoldMessenger: messenger);
+      } else {
+        await flashFirmware(appState, scaffoldMessenger: messenger);
+      }
+    } catch (e) {
+      _notify(messenger, '${localizations.update_error}: $e');
+    }
+  }
+
+  Future<void> _clearBonds() async {
+    final appState = context.read<ChameleonGUIState>();
+    final localizations = AppLocalizations.of(context)!;
+    if (!await _confirm(
+      localizations.clear_ble_bonds,
+      localizations.clear_ble_bonds_confirmation,
+    )) {
+      return;
+    }
+    await appState.communicator!.clearBLEBoundedDevices();
+    if (appState.connector!.connectionType == ConnectionType.ble) {
+      await appState.connector!.performDisconnect();
+      _close();
+    }
+    appState.changesMade();
+  }
+
+  Future<void> _resetSettings() async {
+    final appState = context.read<ChameleonGUIState>();
+    final messenger = ScaffoldMessenger.of(context);
+    final localizations = AppLocalizations.of(context)!;
+    await appState.communicator!.resetSettings();
+    _notify(messenger, localizations.device_settings_reset);
+    _close();
+    appState.changesMade();
+  }
+
+  Future<void> _factoryReset() async {
+    final appState = context.read<ChameleonGUIState>();
+    final localizations = AppLocalizations.of(context)!;
+    if (!await _confirm(
+      localizations.factory_reset,
+      localizations.factory_reset_confirmation,
+    )) {
+      return;
+    }
+    await appState.communicator!.factoryReset();
+    await appState.connector!.performDisconnect();
+    _close();
+    appState.changesMade();
+  }
+
+  Widget _action(
+    IconData icon,
+    String label,
+    VoidCallback onTap, {
+    String? hint,
+    Color? color,
+  }) => ListTile(
+    leading: Icon(icon),
+    title: Text(label),
+    subtitle: hint == null ? null : Text(hint),
+    iconColor: color,
+    textColor: color,
+    onTap: onTap,
+  );
+
+  /// A text field with its own save button.
+  Widget _field({
+    required GlobalKey<FormState> formKey,
+    required TextEditingController controller,
+    required String label,
+    String? helper,
+    int? maxLength,
+    required String? Function(String?) validator,
+    required Future<void> Function() onSave,
+  }) {
+    final localizations = AppLocalizations.of(context)!;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+      child: Form(
+        key: formKey,
+        autovalidateMode: AutovalidateMode.onUserInteraction,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 12,
+          children: [
+            Expanded(
+              child: TextFormField(
+                controller: controller,
+                maxLength: maxLength,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                validator: validator,
+                decoration: InputDecoration(
+                  labelText: label,
+                  helperText: helper,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: FilledButton.tonal(
+                onPressed: () async {
+                  if (formKey.currentState!.validate()) await onSave();
+                },
+                child: Text(localizations.save),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _button(
+    String label,
+    ButtonConfig value,
+    Future<void> Function(ButtonConfig) send,
+    ValueChanged<ButtonConfig> apply,
+  ) {
+    final localizations = AppLocalizations.of(context)!;
+    final actions = [
       localizations.disable,
       localizations.forward,
       localizations.backward,
       localizations.clone_uid,
       localizations.charge,
       localizations.nfc_field_generator,
-    ]
-        .indexed
-        .map((item) => DropdownMenuItem(
-            value: getButtonConfigType(item.$1), child: Text(item.$2)))
-        .toList();
-    final GlobalKey<FormState> formKey = GlobalKey<FormState>();
-    final GlobalKey<FormState> wakeTimeFormKey = GlobalKey<FormState>();
-    return FutureBuilder(
+    ];
+
+    return ListTile(
+      title: Text(label),
+      subtitle: DropdownButton<ButtonConfig>(
+        isExpanded: true,
+        value: value,
+        items: [
+          for (final (index, name) in actions.indexed)
+            DropdownMenuItem(
+              value: getButtonConfigType(index),
+              child: Text(name),
+            ),
+        ],
+        onChanged: (mode) {
+          if (mode == null) return;
+          _change(() => send(mode), () => apply(mode));
+        },
+      ),
+    );
+  }
+
+  List<Widget> _sections(DeviceSettings settings) {
+    final appState = context.read<ChameleonGUIState>();
+    final localizations = AppLocalizations.of(context)!;
+    final communicator = appState.communicator!;
+    final animations = [
+      localizations.full,
+      localizations.mini,
+      localizations.none,
+      localizations.symmetric,
+    ];
+
+    return [
+      Section(
+        title: localizations.button_config,
+        children: [
+          _button(
+            '${localizations.button_x("A")} · ${localizations.short_press}',
+            settings.aPress,
+            (mode) => communicator.setButtonConfig(ButtonType.a, mode),
+            (mode) => settings.aPress = mode,
+          ),
+          _button(
+            '${localizations.button_x("B")} · ${localizations.short_press}',
+            settings.bPress,
+            (mode) => communicator.setButtonConfig(ButtonType.b, mode),
+            (mode) => settings.bPress = mode,
+          ),
+          _button(
+            '${localizations.button_x("A")} · ${localizations.long_press}',
+            settings.aLongPress,
+            (mode) => communicator.setLongButtonConfig(ButtonType.a, mode),
+            (mode) => settings.aLongPress = mode,
+          ),
+          _button(
+            '${localizations.button_x("B")} · ${localizations.long_press}',
+            settings.bLongPress,
+            (mode) => communicator.setLongButtonConfig(ButtonType.b, mode),
+            (mode) => settings.bLongPress = mode,
+          ),
+          if (settings.longPressThreshold != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: Column(
+                children: [
+                  Text(localizations.long_press_threshold),
+                  LongPressThresholdInput(
+                    key: const ValueKey('long_press_threshold'),
+                    initialValue: settings.longPressThreshold!,
+                    onSave: (threshold) => _change(
+                      () => communicator.setLongPressThreshold(threshold),
+                      () => settings.longPressThreshold = threshold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+      Section(
+        title: localizations.animations,
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Wrap(
+              spacing: 8,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final (index, name) in animations.indexed)
+                  ChoiceChip(
+                    label: Text(name),
+                    selected: settings.animation.value == index,
+                    onSelected: (_) {
+                      final animation = getAnimationModeType(index);
+                      _change(
+                        () => communicator.setAnimationMode(animation),
+                        () => settings.animation = animation,
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
+          if (settings.wakeTimeSeconds != null)
+            _field(
+              formKey: _wakeTimeForm,
+              controller: _wakeTime,
+              label: localizations.stay_awake,
+              helper: localizations.seconds_range,
+              validator: (value) =>
+                  validateIntRange(value, localizations, min: 5, max: 60),
+              onSave: () {
+                final seconds = int.parse(_wakeTime.text);
+                return _change(
+                  () => communicator.setSleepTimeout(seconds),
+                  () => settings.wakeTimeSeconds = seconds,
+                );
+              },
+            ),
+        ],
+      ),
+      Section(
+        title: localizations.bluetooth,
+        children: [
+          SwitchListTile(
+            title: Text(localizations.ble_pairing),
+            value: settings.pairingEnabled,
+            onChanged: (enabled) => _change(
+              () => communicator.setBLEPairEnabled(enabled),
+              () => settings.pairingEnabled = enabled,
+            ),
+          ),
+          if (settings.pairingEnabled) ...[
+            _field(
+              formKey: _pinForm,
+              controller: _pin,
+              label: localizations.ble_pin,
+              maxLength: 6,
+              validator: (value) => validateBlePin(value, localizations),
+              onSave: () async {
+                final messenger = ScaffoldMessenger.of(context);
+                await _change(
+                  () => communicator.setBLEConnectKey(_pin.text),
+                  () {
+                    settings.key = _pin.text;
+                    _notify(messenger, localizations.pin_saved);
+                  },
+                );
+              },
+            ),
+            _action(
+              Icons.bluetooth_disabled,
+              localizations.clear_ble_bonds,
+              _clearBonds,
+            ),
+          ],
+        ],
+      ),
+      Section(
+        title: localizations.firmware_management,
+        children: [
+          _action(
+            Icons.system_security_update,
+            localizations.flash_via_dfu,
+            () => _flash(fromFile: false),
+          ),
+          _action(
+            Icons.folder_zip_outlined,
+            localizations.flash_zip_dfu,
+            () => _flash(fromFile: true),
+          ),
+          _action(
+            Icons.medical_services_outlined,
+            localizations.enter_dfu,
+            _enterDfu,
+            hint: localizations.enter_dfu_hint,
+          ),
+        ],
+      ),
+      Section(
+        title: localizations.reset,
+        children: [
+          _action(
+            Icons.lock_reset,
+            localizations.reset_settings,
+            _resetSettings,
+          ),
+          _action(
+            Icons.delete_forever_outlined,
+            localizations.factory_reset,
+            _factoryReset,
+            color: Theme.of(context).colorScheme.error,
+          ),
+        ],
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appState = context.watch<ChameleonGUIState>();
+    final localizations = AppLocalizations.of(context)!;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(localizations.device_settings)),
+      body: FutureBuilder<DeviceSettings>(
         future: _settingsFuture,
-        builder: (BuildContext buildContext, AsyncSnapshot snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return AlertDialog(
-                title: Text(localizations.device_settings),
-                content: const Column(children: [CircularProgressIndicator()]));
-          } else if (snapshot.hasError) {
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
             appState.connector!.performDisconnect();
-            return AlertDialog(
-                title: Text(localizations.device_settings),
-                content: ErrorPage(errorMessage: snapshot.error.toString()));
-          } else {
-            DeviceSettings settings = snapshot.data;
-            TextEditingController bleKeyController =
-                TextEditingController(text: settings.key);
-            TextEditingController wakeTimeController = TextEditingController(
-                text: settings.wakeTimeSeconds?.toString() ?? "");
-            return AlertDialog(
-                title: Text(localizations.device_settings),
-                content: SingleChildScrollView(
-                    child: Column(
-                  children: [
-                    Text("${localizations.firmware_management}:"),
-                    const SizedBox(height: 10),
-                    FittedBox(
-                        alignment: Alignment.centerRight,
-                        fit: BoxFit.scaleDown,
-                        child: ElevatedButton(
-                            onPressed: () async {
-                              await appState.communicator!.enterDFUMode();
-                              appState.connector!.performDisconnect();
-                              if (buildContext.mounted) {
-                                Navigator.pop(buildContext);
-                              }
-                              appState.changesMade();
-                            },
-                            child: Row(
-                              children: [
-                                const Icon(Icons.medical_services_outlined),
-                                Text(localizations.enter_dfu),
-                              ],
-                            ))),
-                    const SizedBox(height: 10),
-                    FittedBox(
-                        alignment: Alignment.centerRight,
-                        fit: BoxFit.scaleDown,
-                        child: ElevatedButton(
-                            onPressed: () async {
-                              Navigator.pop(buildContext);
-                              var snackBar = SnackBar(
-                                content: Text(localizations.downloading_fw(
-                                    chameleonDeviceName(
-                                        appState.connector!.device))),
-                                action: SnackBarAction(
-                                  label: localizations.close,
-                                  onPressed: () {},
-                                ),
-                              );
-
-                              scaffoldMessenger.showSnackBar(snackBar);
-                              try {
-                                await flashFirmware(appState,
-                                    scaffoldMessenger: scaffoldMessenger);
-                              } catch (e) {
-                                scaffoldMessenger.hideCurrentSnackBar();
-                                snackBar = SnackBar(
-                                  content: Text(
-                                      '${localizations.update_error}: ${e.toString()}'),
-                                  action: SnackBarAction(
-                                    label: localizations.close,
-                                    onPressed: () {},
-                                  ),
-                                );
-
-                                scaffoldMessenger.showSnackBar(snackBar);
-                              }
-                            },
-                            child: Row(
-                              children: [
-                                const Icon(Icons.system_security_update),
-                                Text(localizations.flash_via_dfu),
-                              ],
-                            ))),
-                    const SizedBox(height: 10),
-                    FittedBox(
-                        alignment: Alignment.centerRight,
-                        fit: BoxFit.scaleDown,
-                        child: ElevatedButton(
-                            onPressed: () async {
-                              Navigator.pop(buildContext);
-                              try {
-                                await flashFirmwareZip(appState,
-                                    scaffoldMessenger: scaffoldMessenger);
-                              } catch (e) {
-                                scaffoldMessenger.hideCurrentSnackBar();
-                                var snackBar = SnackBar(
-                                  content: Text(
-                                      '${localizations.update_error}: ${e.toString()}'),
-                                  action: SnackBarAction(
-                                    label: localizations.close,
-                                    onPressed: () {},
-                                  ),
-                                );
-                                scaffoldMessenger.showSnackBar(snackBar);
-                              }
-                            },
-                            child: Row(
-                              children: [
-                                const Icon(Icons.system_security_update_good),
-                                Text(localizations.flash_zip_dfu),
-                              ],
-                            ))),
-                    const SizedBox(height: 10),
-                    Text("${localizations.animations}:"),
-                    const SizedBox(height: 10),
-                    ToggleButtonsWrapper(
-                        items: [
-                          localizations.full,
-                          localizations.mini,
-                          localizations.none,
-                          localizations.symmetric
-                        ],
-                        selectedValue: settings.animation.value,
-                        onChange: (int index) async {
-                          var animation = getAnimationModeType(index);
-
-                          await appState.communicator!
-                              .setAnimationMode(animation);
-                          await appState.communicator!.saveSettings();
-                          settings.animation = animation;
-                          setState(() {});
-                          appState.changesMade();
-                        }),
-                    ...(settings.wakeTimeSeconds != null)
-                        ? [
-                            const SizedBox(height: 10),
-                            Text(localizations.wake_time_after_button_press),
-                            const SizedBox(height: 10),
-                            Form(
-                                key: wakeTimeFormKey,
-                                autovalidateMode:
-                                    AutovalidateMode.onUserInteraction,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: TextFormField(
-                                          controller: wakeTimeController,
-                                          keyboardType: TextInputType.number,
-                                          validator: (value) =>
-                                              validateIntRange(
-                                                value,
-                                                localizations,
-                                                min: 5,
-                                                max: 60,
-                                              ),
-                                          inputFormatters: [
-                                            FilteringTextInputFormatter
-                                                .digitsOnly
-                                          ],
-                                          decoration: InputDecoration(
-                                            labelText: localizations.wake_time,
-                                            hintText: "5-60",
-                                          )),
-                                    ),
-                                    ElevatedButton(
-                                      onPressed: () async {
-                                        if (!wakeTimeFormKey.currentState!
-                                            .validate()) {
-                                          return;
-                                        }
-
-                                        await appState.communicator!
-                                            .setSleepTimeout(int.parse(
-                                                wakeTimeController.text));
-                                        await appState.communicator!
-                                            .saveSettings();
-                                        settings.wakeTimeSeconds =
-                                            int.parse(wakeTimeController.text);
-                                        setState(() {});
-                                        appState.changesMade();
-                                      },
-                                      child: Text(localizations.save),
-                                    ),
-                                  ],
-                                )),
-                          ]
-                        : [],
-                    const SizedBox(height: 10),
-                    Text("${localizations.button_config}:"),
-                    const SizedBox(height: 7),
-                    Text("${localizations.button_x("A")}:",
-                        textScaler: const TextScaler.linear(0.8)),
-                    const SizedBox(height: 7),
-                    DropdownButton<ButtonConfig>(
-                        isExpanded: true,
-                        items: buttonActions,
-                        value: settings.aPress,
-                        onChanged: (ButtonConfig? mode) async {
-                          if (mode == null) return;
-
-                          await appState.communicator!
-                              .setButtonConfig(ButtonType.a, mode);
-                          await appState.communicator!.saveSettings();
-                          settings.aPress = mode;
-                          setState(() {});
-                          appState.changesMade();
-                        }),
-                    const SizedBox(height: 7),
-                    Text("${localizations.button_x("B")}:",
-                        textScaler: const TextScaler.linear(0.8)),
-                    const SizedBox(height: 7),
-                    DropdownButton<ButtonConfig>(
-                        isExpanded: true,
-                        items: buttonActions,
-                        value: settings.bPress,
-                        onChanged: (ButtonConfig? mode) async {
-                          if (mode == null) return;
-
-                          await appState.communicator!
-                              .setButtonConfig(ButtonType.b, mode);
-                          await appState.communicator!.saveSettings();
-                          settings.bPress = mode;
-                          setState(() {});
-                          appState.changesMade();
-                        }),
-                    const SizedBox(height: 7),
-                    Text(localizations.long_press,
-                        textScaler: const TextScaler.linear(0.9)),
-                    const SizedBox(height: 7),
-                    Text("${localizations.button_x("A")}:",
-                        textScaler: const TextScaler.linear(0.8)),
-                    const SizedBox(height: 7),
-                    DropdownButton<ButtonConfig>(
-                        isExpanded: true,
-                        items: buttonActions,
-                        value: settings.aLongPress,
-                        onChanged: (ButtonConfig? mode) async {
-                          if (mode == null) return;
-
-                          await appState.communicator!
-                              .setLongButtonConfig(ButtonType.a, mode);
-                          await appState.communicator!.saveSettings();
-                          settings.aLongPress = mode;
-                          setState(() {});
-                          appState.changesMade();
-                        }),
-                    const SizedBox(height: 7),
-                    Text("${localizations.button_x("B")}:",
-                        textScaler: const TextScaler.linear(0.8)),
-                    const SizedBox(height: 7),
-                    DropdownButton<ButtonConfig>(
-                        isExpanded: true,
-                        items: buttonActions,
-                        value: settings.bLongPress,
-                        onChanged: (ButtonConfig? mode) async {
-                          if (mode == null) return;
-
-                          await appState.communicator!
-                              .setLongButtonConfig(ButtonType.b, mode);
-                          await appState.communicator!.saveSettings();
-                          settings.bLongPress = mode;
-                          setState(() {});
-                          appState.changesMade();
-                        }),
-                    ...(settings.longPressThreshold != null)
-                        ? [
-                            const SizedBox(height: 7),
-                            Text(localizations.long_press_threshold,
-                                textScaler: const TextScaler.linear(0.8)),
-                            // Keyed so typed value survives rebuilds, the forms
-                            // around it get new GlobalKeys on every build
-                            LongPressThresholdInput(
-                                key: const ValueKey('long_press_threshold'),
-                                initialValue: settings.longPressThreshold!,
-                                onSave: (int threshold) async {
-                                  try {
-                                    await appState.communicator!
-                                        .setLongPressThreshold(threshold);
-                                    await appState.communicator!.saveSettings();
-                                  } catch (e) {
-                                    scaffoldMessenger.showSnackBar(SnackBar(
-                                      content:
-                                          Text("${localizations.error}: $e"),
-                                      action: SnackBarAction(
-                                          label: localizations.close,
-                                          onPressed: () {}),
-                                    ));
-                                    return;
-                                  }
-                                  settings.longPressThreshold = threshold;
-                                  if (mounted) {
-                                    setState(() {});
-                                  }
-                                  appState.changesMade();
-                                }),
-                          ]
-                        : [],
-                    const SizedBox(height: 10),
-                    const Text("BLE:"),
-                    const SizedBox(height: 10),
-                    Text('${localizations.ble_pairing}:'),
-                    const SizedBox(height: 10),
-                    ToggleButtonsWrapper(
-                        items: [
-                          localizations.enabled,
-                          localizations.disabled,
-                        ],
-                        selectedValue: settings.pairingEnabled ? 0 : 1,
-                        onChange: (int index) async {
-                          await appState.communicator!
-                              .setBLEPairEnabled(index == 0);
-                          await appState.communicator!.saveSettings();
-                          settings.pairingEnabled = index == 0;
-                          setState(() {});
-                          appState.changesMade();
-                        }),
-                    ...(settings.pairingEnabled)
-                        ? [
-                            const SizedBox(height: 10),
-                            FittedBox(
-                                alignment: Alignment.centerRight,
-                                fit: BoxFit.scaleDown,
-                                child: ElevatedButton(
-                                    onPressed: () async {
-                                      showDialog(
-                                        context: context,
-                                        builder: (BuildContext context) =>
-                                            AlertDialog(
-                                          title: Text(
-                                              localizations.clear_ble_bonds),
-                                          content: Text(localizations
-                                              .clear_ble_bonds_confirmation),
-                                          actions: <Widget>[
-                                            TextButton(
-                                              onPressed: () async {
-                                                await appState.communicator!
-                                                    .clearBLEBoundedDevices();
-                                                if (appState.connector!
-                                                        .connectionType ==
-                                                    ConnectionType.ble) {
-                                                  await appState.connector!
-                                                      .performDisconnect();
-                                                }
-
-                                                if (context.mounted) {
-                                                  Navigator.pop(context);
-                                                }
-
-                                                appState.changesMade();
-                                              },
-                                              child: Text(localizations.yes),
-                                            ),
-                                            TextButton(
-                                              onPressed: () {
-                                                if (context.mounted) {
-                                                  Navigator.pop(context);
-                                                }
-                                              },
-                                              child: Text(localizations.no),
-                                            ),
-                                          ],
-                                        ),
-                                      );
-                                    },
-                                    child: Row(
-                                      children: [
-                                        const Icon(Icons.settings_bluetooth),
-                                        Text(localizations.clear_ble_bonds),
-                                      ],
-                                    ))),
-                            Form(
-                                key: formKey,
-                                autovalidateMode:
-                                    AutovalidateMode.onUserInteraction,
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: TextFormField(
-                                          controller: bleKeyController,
-                                          maxLength: 6,
-                                          validator: (value) => validateBlePin(
-                                              value, localizations),
-                                          inputFormatters: [
-                                            FilteringTextInputFormatter
-                                                .digitsOnly
-                                          ],
-                                          decoration: InputDecoration(
-                                            labelText: localizations.ble_pin,
-                                            hintText: localizations.enter_pin,
-                                          )),
-                                    ),
-                                    ElevatedButton(
-                                      onPressed: () async {
-                                        if (formKey.currentState!.validate()) {
-                                          await appState.communicator!
-                                              .setBLEConnectKey(
-                                                  bleKeyController.text);
-                                          await appState.communicator!
-                                              .saveSettings();
-
-                                          if (context.mounted) {
-                                            Navigator.pop(context);
-                                          }
-
-                                          appState.changesMade();
-                                        }
-                                      },
-                                      child: Text(localizations.save),
-                                    ),
-                                  ],
-                                )),
-                          ]
-                        : [],
-                    const SizedBox(height: 10),
-                    Text("${localizations.other}:"),
-                    const SizedBox(height: 10),
-                    FittedBox(
-                        alignment: Alignment.centerRight,
-                        fit: BoxFit.scaleDown,
-                        child: ElevatedButton(
-                            onPressed: () async {
-                              await appState.communicator!.resetSettings();
-
-                              if (context.mounted) {
-                                Navigator.pop(context);
-                              }
-
-                              appState.changesMade();
-                            },
-                            child: Row(
-                              children: [
-                                const Icon(Icons.lock_reset),
-                                Text(localizations.reset_settings),
-                              ],
-                            ))),
-                    const SizedBox(height: 10),
-                    FittedBox(
-                        alignment: Alignment.centerRight,
-                        fit: BoxFit.scaleDown,
-                        child: ElevatedButton(
-                            onPressed: () async {
-                              // Ask for confirmation
-                              Navigator.pop(context);
-                              showDialog(
-                                context: context,
-                                builder: (BuildContext context) => AlertDialog(
-                                  title: Text(localizations.factory_reset),
-                                  content: Text(
-                                      localizations.factory_reset_confirmation),
-                                  actions: <Widget>[
-                                    TextButton(
-                                      onPressed: () async {
-                                        await appState.communicator!
-                                            .factoryReset();
-                                        await appState.connector!
-                                            .performDisconnect();
-
-                                        if (context.mounted) {
-                                          Navigator.pop(context);
-                                        }
-
-                                        appState.changesMade();
-                                      },
-                                      child: Text(localizations.yes),
-                                    ),
-                                    TextButton(
-                                      onPressed: () => Navigator.pop(
-                                          context, localizations.cancel),
-                                      child: Text(localizations.no),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                            child: Row(
-                              children: [
-                                const Icon(Icons.restore_from_trash_outlined),
-                                Text(localizations.factory_reset),
-                              ],
-                            ))),
-                  ],
-                )));
+            return ErrorPage(errorMessage: snapshot.error.toString());
           }
-        });
+          final settings = snapshot.data;
+          if (settings == null) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (appState.communicator == null) {
+            return Center(child: Text(localizations.device_required));
+          }
+          return SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 640),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: _sections(settings),
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
   }
 }

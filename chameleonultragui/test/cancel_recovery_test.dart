@@ -6,7 +6,7 @@ import 'package:logger/logger.dart';
 import 'package:chameleonultragui/generated/i18n/app_localizations.dart';
 import 'package:chameleonultragui/gui/component/cancel_recovery.dart';
 import 'package:chameleonultragui/helpers/recovery_operation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _DetectionCommunicator extends ChameleonCommunicator {

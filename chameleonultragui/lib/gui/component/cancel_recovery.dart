@@ -1,6 +1,6 @@
 import 'package:chameleonultragui/generated/i18n/app_localizations.dart';
 import 'package:chameleonultragui/helpers/recovery_operation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 /// A secondary action next to progress, independent of the primary button row.
 class CancelRecovery extends StatefulWidget {

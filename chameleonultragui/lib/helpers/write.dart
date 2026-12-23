@@ -10,7 +10,7 @@ import 'package:chameleonultragui/helpers/mifare_ultralight/write/base.dart';
 import 'package:chameleonultragui/helpers/t55xx/write/base.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 abstract class AbstractWriteHelper {
   final ChameleonCommunicator communicator;

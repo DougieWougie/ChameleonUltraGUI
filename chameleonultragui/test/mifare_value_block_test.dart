@@ -16,7 +16,7 @@ import 'package:chameleonultragui/helpers/mifare_classic/recovery.dart';
 import 'package:chameleonultragui/helpers/mifare_classic/value_blocks.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
 import 'package:provider/provider.dart';
@@ -172,7 +172,7 @@ Future<ChameleonGUIState> pumpTool(
 Future<void> discover(WidgetTester tester) async {
   await tester.tap(find.text('Scan card'));
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Check keys from dictionary'));
+  await tester.tap(find.text('Find keys'));
   await tester.pumpAndSettle();
 }
 
@@ -368,15 +368,15 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       await tester.tap(find.byType(CheckboxListTile));
-      await tester.ensureVisible(find.text('Check keys from dictionary'));
+      await tester.ensureVisible(find.text('Find keys'));
       await tester.pumpAndSettle();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Check keys from dictionary'));
+      await tester.tap(find.text('Find keys'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Increment'));
+      await tester.ensureVisible(find.text('Add'));
       await tester.pumpAndSettle();
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Increment'));
+      await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       final payload = c.calls
           .lastWhere(
@@ -392,33 +392,33 @@ void main() {
     (tester) async {
       final c = ValueBlockCommunicator();
       await pumpTool(tester, c, toolsPage: true);
-      await tester.tap(find.text('Live value blocks'));
+      await tester.tap(find.text('Card balances'));
       await tester.pumpAndSettle();
       expect(find.byType(AlertDialog), findsNothing);
       await discover(tester);
-      expect(find.text('Recover keys'), findsNothing);
+      expect(find.text('Recover missing keys'), findsNothing);
       expect(
         tester
-            .widget<ExpansionTile>(find.byType(ExpansionTile))
+            .widget<ExpansionTile>(find.byType(ExpansionTile).first)
             .controller!
             .isExpanded,
         isFalse,
       );
-      expect(find.byType(Chip), findsNWidgets(2));
+      expect(find.text('UID: 11 22 33 44'), findsOneWidget);
       expect(find.byType(KeyCheckMarks), findsNothing);
-      final source = find.byKey(const ValueKey('value-block-4'));
+      final source = find.byKey(const ValueKey('value-row-4'));
       await tester.ensureVisible(source);
       await tester.pumpAndSettle();
       await tester.pumpAndSettle();
       await tester.tap(source);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Increment'));
+      await tester.tap(find.text('Add'));
       await tester.pumpAndSettle();
       expect(
         MifareClassicDumpAnalyzer.valueBlockToInt(bytesToHex(c.memory[4]!)),
         -41,
       );
-      expect(find.text('Card operation completed.'), findsOneWidget);
+      expect(find.text('Done. The card was updated.'), findsOneWidget);
       await tester.binding.setSurfaceSize(const Size(390, 844));
       await tester.pumpAndSettle();
       expect(find.byType(KeyCheckMarks), findsNothing);
@@ -431,11 +431,11 @@ void main() {
     final c = ValueBlockCommunicator();
     await pumpTool(tester, c);
     await discover(tester);
-    await tester.tap(find.text('Copy between blocks'));
+    await tester.tap(find.text('Copy to another block'));
     await tester.pumpAndSettle();
-    expect(find.text('Increment'), findsNothing);
-    expect(find.text('Decrement'), findsNothing);
-    expect(find.text('Write value'), findsNothing);
+    expect(find.text('Add'), findsNothing);
+    expect(find.text('Subtract'), findsNothing);
+    expect(find.text('Set value'), findsNothing);
     expect(
       tester
           .widget<FilledButton>(
@@ -449,7 +449,7 @@ void main() {
           .onPressed,
       isNull,
     );
-    final target = find.byKey(const ValueKey('value-block-8'));
+    final target = find.byKey(const ValueKey('value-row-8'));
     await tester.ensureVisible(target);
     await tester.pumpAndSettle();
     await tester.tap(target);
@@ -468,10 +468,10 @@ void main() {
     expect(transfer[1], 4);
     expect(transfer[14], 8);
 
-    await tester.tap(find.text('Copy between blocks'));
+    await tester.tap(find.text('Copy to another block'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), '3');
-    for (final label in ['Increment', 'Decrement']) {
+    for (final label in ['Add', 'Subtract']) {
       await tester.tap(find.text(label));
       await tester.pumpAndSettle();
       final call = c.calls
@@ -487,7 +487,7 @@ void main() {
       );
     }
     await tester.enterText(find.byType(TextField), '-7');
-    await tester.tap(find.text('Write value'));
+    await tester.tap(find.text('Set value'));
     await tester.pumpAndSettle();
     expect(
       MifareClassicDumpAnalyzer.valueBlockToInt(bytesToHex(c.memory[4]!)),
@@ -497,7 +497,7 @@ void main() {
       MifareClassicDumpAnalyzer.valueBlockToInt(bytesToHex(c.memory[8]!)),
       -42,
     );
-    await tester.tap(find.text('Copy between blocks'));
+    await tester.tap(find.text('Copy to another block'));
     await tester.pumpAndSettle();
     expect(
       find.text('—'),
@@ -512,26 +512,26 @@ void main() {
       await pumpTool(tester, c);
       await tester.tap(find.text('Scan card'));
       await tester.pumpAndSettle();
-      expect(find.text('Recover keys'), findsNothing);
-      await tester.tap(find.text('Check keys from dictionary'));
+      expect(find.text('Recover missing keys'), findsNothing);
+      await tester.tap(find.text('Find keys'));
       await tester.pumpAndSettle();
-      expect(find.text('Recover keys'), findsOneWidget);
-      expect(find.text('Export found keys'), findsOneWidget);
-      expect(find.text('Check keys from dictionary'), findsNothing);
+      expect(find.text('Recover missing keys'), findsOneWidget);
+      expect(find.text('Save found keys'), findsOneWidget);
+      expect(find.text('Find keys'), findsNothing);
       expect(
         tester
-            .widget<ExpansionTile>(find.byType(ExpansionTile))
+            .widget<ExpansionTile>(find.byType(ExpansionTile).first)
             .controller!
             .isExpanded,
         isTrue,
       );
 
       c.modeGate = Completer<void>();
-      await tester.tap(find.text('Read blocks'));
+      await tester.tap(find.text('Read again'));
       await tester.pump();
       final button = find
           .ancestor(
-            of: find.text('Read blocks'),
+            of: find.text('Read again'),
             matching: find.byWidgetPredicate(
               (widget) => widget is OutlinedButton,
             ),
@@ -540,10 +540,7 @@ void main() {
       final progress = tester.getRect(
         find.byKey(const ValueKey('value-progress')),
       );
-      expect(
-        progress.top,
-        greaterThanOrEqualTo(tester.getRect(button).bottom + 12),
-      );
+      expect(progress.bottom, lessThanOrEqualTo(tester.getRect(button).top));
       c.modeGate!.complete();
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -560,15 +557,15 @@ void main() {
         await tester.tap(find.byTooltip('Skip recovery').first);
         await tester.pumpAndSettle();
       }
-      await tester.tap(find.text('Check keys from dictionary'));
+      await tester.tap(find.text('Find keys'));
       await tester.pumpAndSettle();
       expect(find.byType(KeyCheckMarks), findsNothing);
-      await tester.tap(find.text('Keys'));
+      await tester.tap(find.text('Card keys'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Resume recovery'), findsNWidgets(10));
       await tester.tap(find.byTooltip('Resume recovery').first);
       await tester.pumpAndSettle();
-      expect(find.text('Recover keys'), findsOneWidget);
+      expect(find.text('Recover missing keys'), findsOneWidget);
       expect(find.byTooltip('Resume recovery'), findsNWidgets(9));
       expect(find.byTooltip('Skip recovery'), findsOneWidget);
     },
@@ -579,11 +576,11 @@ void main() {
       await pumpTool(tester, ValueBlockCommunicator());
       await discover(tester);
       expect(find.byType(KeyCheckMarks), findsNothing);
-      await tester.tap(find.text('Keys'));
+      await tester.tap(find.text('Card keys'));
       await tester.pumpAndSettle();
-      expect(find.text('Recover keys'), findsNothing);
-      expect(find.text('Check keys from dictionary'), findsNothing);
-      await tester.tap(find.text('Export found keys'));
+      expect(find.text('Recover missing keys'), findsNothing);
+      expect(find.text('Find keys'), findsNothing);
+      await tester.tap(find.text('Save found keys'));
       await tester.pumpAndSettle();
       expect(find.byType(DictionaryExportMenu), findsOneWidget);
       expect(

@@ -8,9 +8,8 @@ import 'package:chameleonultragui/gui/menu/tools/t55xx_password_cleaner.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/gui/menu/tools/mifare_value_blocks.dart';
 import 'package:chameleonultragui/gui/menu/tools/raw_commands.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
-import 'package:chameleonultragui/gui/component/element_button.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:chameleonultragui/gui/component/section.dart';
 import 'package:provider/provider.dart';
 
 class ToolItem {
@@ -46,7 +45,7 @@ class ToolsPageState extends State<ToolsPage> {
     var appState = context.watch<ChameleonGUIState>();
     var localizations = AppLocalizations.of(context)!;
 
-    List<ToolItem> tools = [
+    final cardTools = <ToolItem>[
       ToolItem(
         name: localizations.live_value_blocks,
         description: localizations.value_block_tool_description,
@@ -56,10 +55,11 @@ class ToolsPageState extends State<ToolsPage> {
         onPressed: const MifareValueBlocksTool(),
       ),
       ToolItem(
-        name: localizations.dictionary_download,
-        description: localizations.dictionary_download_description,
-        icon: Icons.key,
-        onPressed: const DictionaryDownloadMenu(),
+        name: localizations.mifare_classic_gen4,
+        description: localizations.mifare_classic_gen4_description,
+        icon: Icons.settings,
+        onPressed: const Gen4Menu(),
+        isDeviceRequired: true,
       ),
       ToolItem(
         name: localizations.t55xx_password_cleaner,
@@ -68,6 +68,15 @@ class ToolsPageState extends State<ToolsPage> {
         onPressed: const T55XXPasswordCleanerMenu(),
         isDeviceRequired: true,
       ),
+      ToolItem(
+        name: localizations.dictionary_download,
+        description: localizations.dictionary_download_description,
+        icon: Icons.key,
+        onPressed: const DictionaryDownloadMenu(),
+      ),
+    ];
+
+    final analysisTools = <ToolItem>[
       ToolItem(
         name: localizations.lf_sniffing,
         description: localizations.lf_sniffing_description,
@@ -85,13 +94,6 @@ class ToolsPageState extends State<ToolsPage> {
         description: localizations.hf_auth_description,
         icon: Icons.key,
         onPressed: const HfSniffingMenu(activeAuthentication: true),
-      ),
-      ToolItem(
-        name: localizations.mifare_classic_gen4,
-        description: localizations.mifare_classic_gen4_description,
-        icon: Icons.settings,
-        onPressed: const Gen4Menu(),
-        isDeviceRequired: true,
       ),
     ];
 
@@ -119,118 +121,78 @@ class ToolsPageState extends State<ToolsPage> {
       ),
     ];
 
-    Widget buildGrid(List<ToolItem> tools) => AlignedGridView.count(
-      clipBehavior: Clip.antiAlias,
-      physics: const NeverScrollableScrollPhysics(),
-      primary: false,
-      crossAxisCount: MediaQuery.of(context).size.width >= 700 ? 2 : 1,
-      crossAxisSpacing: 10,
-      mainAxisSpacing: 10,
-      itemCount: tools.length,
-      shrinkWrap: true,
-      itemBuilder: (BuildContext context, int index) {
-        final tool = tools[index];
-        final disconnected =
-            tool.isDeviceRequired && !appState.connector!.connected;
-        return Stack(
-          children: [
-            ElementButton(
-              icon: tool.icon,
-              iconColor: Theme.of(context).colorScheme.primary,
-              firstLine: tool.name,
-              secondLine: tool.description,
-              itemIndex: index,
-              maxLineLines: 3,
-              onPressed:
-                  tool.onPressed != null &&
-                      (!tool.isDeviceRequired || appState.connector!.connected)
-                  ? () {
-                      if (tool.fullScreen) {
-                        Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                            builder: (_) => tool.onPressed!,
-                          ),
-                        );
-                        return;
-                      }
-                      showDialog(
-                        barrierDismissible: tool.onPressed is! RawCommandsMenu,
-                        context: context,
-                        builder: (BuildContext context) {
-                          return tool.onPressed!;
-                        },
-                      );
-                    }
-                  : null,
-              children: [],
-            ),
-            if (tool.showWipBadge || tool.onPressed == null)
-              Positioned(
-                top: 8,
-                right: 8,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    localizations.wip,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.inversePrimary,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-            if (disconnected)
-              Positioned(
-                top: tool.showWipBadge || tool.onPressed == null ? 32 : 8,
-                right: 8,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.primary,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    localizations.device_required,
-                    style: TextStyle(
-                      color: Theme.of(context).colorScheme.inversePrimary,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
-      },
-    );
+    void open(ToolItem tool) {
+      if (tool.fullScreen) {
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(builder: (_) => tool.onPressed!));
+        return;
+      }
+      showDialog(
+        barrierDismissible: tool.onPressed is! RawCommandsMenu,
+        context: context,
+        builder: (BuildContext context) => tool.onPressed!,
+      );
+    }
+
+    Widget row(ToolItem tool) {
+      final scheme = Theme.of(context).colorScheme;
+      final disconnected =
+          tool.isDeviceRequired && !appState.connector!.connected;
+      final enabled = tool.onPressed != null && !disconnected;
+      final notes = [
+        if (tool.showWipBadge || tool.onPressed == null) localizations.wip,
+        if (disconnected) localizations.device_required,
+      ];
+
+      return ListTile(
+        enabled: enabled,
+        contentPadding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
+        leading: CircleAvatar(
+          backgroundColor: enabled
+              ? scheme.secondaryContainer
+              : scheme.surfaceContainerHighest,
+          foregroundColor: enabled
+              ? scheme.onSecondaryContainer
+              : scheme.onSurfaceVariant,
+          child: Icon(tool.icon),
+        ),
+        title: Text(tool.name),
+        subtitle: Text([...notes, tool.description].join(' · ')),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: enabled ? () => open(tool) : null,
+      );
+    }
 
     return Scaffold(
       appBar: AppBar(title: Text(localizations.tools)),
       body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              buildGrid(tools),
-              const SizedBox(height: 16),
-              ExpansionTile(
-                title: Text(localizations.advanced),
-                childrenPadding: const EdgeInsets.only(top: 8, bottom: 8),
-                children: [buildGrid(advancedTools)],
-              ),
-            ],
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Section(
+                  title: localizations.section_card_tools,
+                  children: [for (final tool in cardTools) row(tool)],
+                ),
+                Section(
+                  title: localizations.section_analysis,
+                  children: [for (final tool in analysisTools) row(tool)],
+                ),
+                Section(
+                  children: [
+                    ExpansionTile(
+                      title: Text(localizations.advanced),
+                      shape: const Border(),
+                      collapsedShape: const Border(),
+                      children: [for (final tool in advancedTools) row(tool)],
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),

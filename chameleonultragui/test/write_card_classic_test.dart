@@ -12,7 +12,7 @@ import 'package:chameleonultragui/helpers/mifare_classic/write/gen2.dart';
 import 'package:chameleonultragui/helpers/write.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
 import 'package:provider/provider.dart';
@@ -185,7 +185,10 @@ Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
-Finder _button(String label) => find.widgetWithText(TextButton, label);
+Finder _button(String label) => find.ancestor(
+  of: find.text(label),
+  matching: find.bySubtype<ButtonStyleButton>(),
+);
 
 /// Picks the saved card (tapping the suggestion, no Enter), then goes
 /// through Next, Next to the write step with Gen1 selected.
@@ -211,7 +214,7 @@ void main() {
     await _pickCardAndGen1(tester);
 
     reader.card = _gen1a1k;
-    await _tap(tester, _button('Write data'));
+    await _tap(tester, _button('Write to the card'));
 
     expect(reader.written, List.generate(64, (i) => i));
     expect(find.text('Card written successfully'), findsOneWidget);
@@ -224,7 +227,7 @@ void main() {
     reader.card = _gen1a4k;
     await _pickCardAndGen1(tester, repickGen1: true);
 
-    await _tap(tester, _button('Write data'));
+    await _tap(tester, _button('Write to the card'));
 
     expect(reader.written, List.generate(256, (i) => i));
     expect(find.text('Card written successfully'), findsOneWidget);
@@ -237,7 +240,7 @@ void main() {
     await _pickCardAndGen1(tester);
 
     reader.card = _ntag;
-    await _tap(tester, _button('Write data'));
+    await _tap(tester, _button('Write to the card'));
     expect(
       find.textContaining("Your Magic card isn't compatible"),
       findsOneWidget,
@@ -253,7 +256,7 @@ void main() {
     final reader = await _openWriteCard(tester, _dump(TagType.mifare1K, 64));
     await _pickCardAndGen1(tester);
 
-    await _tap(tester, _button('Write data'));
+    await _tap(tester, _button('Write to the card'));
 
     expect(
       find.text('No card found. Try to move Chameleon on card'),
@@ -263,14 +266,14 @@ void main() {
     expect(find.text('Continue anyway'), findsNothing);
 
     reader.card = _gen1a1k;
-    await _tap(tester, _button('Write data'));
+    await _tap(tester, _button('Write to the card'));
 
     expect(reader.written, List.generate(64, (i) => i));
     expect(find.text('Card written successfully'), findsOneWidget);
   });
 
   for (final (call, retry) in [
-    ('scan', 'Write data'),
+    ('scan', 'Write to the card'),
     ('detect', 'Write again'),
   ]) {
     testWidgets('a reader timeout at the $call fails and can be retried', (
@@ -281,7 +284,7 @@ void main() {
       await _pickCardAndGen1(tester);
 
       reader.timeoutOnce = call;
-      await _tap(tester, _button('Write data'));
+      await _tap(tester, _button('Write to the card'));
 
       expect(reader.written, isEmpty);
       expect(find.text('Something went wrong in card writing'), findsOneWidget);
@@ -311,7 +314,7 @@ void main() {
       reader.hold = Completer();
       reader.holdAt = holdAt;
       if (timesOut) reader.timeoutOnce = 'detect';
-      await tester.tap(_button('Write data').hitTestable().first);
+      await tester.tap(_button('Write to the card').hitTestable().first);
       await tester.pump();
       expect(reader.waiting, isTrue);
 
@@ -329,7 +332,7 @@ void main() {
     reader.card = _gen1a1k;
     await _pickCardAndGen1(tester);
 
-    await _tap(tester, _button('Write data'));
+    await _tap(tester, _button('Write to the card'));
 
     expect(reader.written, List.generate(64, (i) => i));
     expect(find.text('Card written successfully'), findsOneWidget);

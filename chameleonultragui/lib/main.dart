@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+
 import 'package:chameleonultragui/bridge/chameleon.dart';
 import 'package:chameleonultragui/connector/serial_abstract.dart';
 import 'package:chameleonultragui/connector/serial_android.dart';
@@ -10,8 +11,11 @@ import 'package:chameleonultragui/gui/page/tools.dart';
 import 'package:chameleonultragui/gui/page/plugins.dart';
 import 'package:chameleonultragui/helpers/font.dart';
 import 'package:chameleonultragui/helpers/general.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+import 'package:chameleonultragui/gui/page/more.dart';
+import 'package:chameleonultragui/services/device_controller.dart';
+import 'package:chameleonultragui/theme/app_theme.dart';
+import 'package:chameleonultragui/theme/localizations.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:app_links/app_links.dart';
 import 'package:provider/provider.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
@@ -86,6 +90,16 @@ class ChameleonGUIState extends ChangeNotifier {
   // The rest (desktops?) can use NativeSerial
   AbstractSerial? connector;
   ChameleonCommunicator? communicator;
+
+  DeviceController? _device;
+
+  /// State of the connected device. Only use while connected.
+  DeviceController get device {
+    if (_device?.device != communicator) {
+      _device = DeviceController(communicator!, connector!.device);
+    }
+    return _device!;
+  }
 
   bool devMode = false;
   double? progress; // DFU
@@ -180,8 +194,9 @@ class _MainPageState extends State<MainPage> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance
-        .addPostFrameCallback((_) => updateNavigationRailWidth(context));
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => updateNavigationRailWidth(context),
+    );
     // uriLinkStream also replays the link that launched the app (cold start),
     // so getInitialLink() is not needed and would deliver that link twice.
     _linkSubscription = _appLinks.uriLinkStream.listen(
@@ -284,9 +299,7 @@ class _MainPageState extends State<MainPage> {
         appState._sharedPreferencesProvider!.isDebugMode()) {
       return Logger(
         output: SharedPreferencesLogger(appState._sharedPreferencesProvider!),
-        printer: PrettyPrinter(
-          noBoxingByDefault: true,
-        ),
+        printer: PrettyPrinter(noBoxingByDefault: true),
         filter: ChameleonLogFilter(),
       );
     } else {
@@ -321,7 +334,8 @@ class _MainPageState extends State<MainPage> {
         selectedIndex != 5 &&
         selectedIndex != 6 &&
         selectedIndex != 7 &&
-        selectedIndex != 8) {
+        selectedIndex != 8 &&
+        selectedIndex != morePage) {
       // Offline pages remain available without a device.
       selectedIndex = 0;
     }
@@ -330,6 +344,65 @@ class _MainPageState extends State<MainPage> {
       // flashing page, so always show it while flashing firmware.
       selectedIndex = 0;
     }
+
+    final localizations = lookupAppLocalizations(_resolveLocale());
+
+    // Every destination, in the order of its page index.
+    final destinations = [
+      _Destination(
+        0,
+        Icons.memory_outlined,
+        Icons.memory,
+        localizations.nav_device,
+      ),
+      _Destination(
+        1,
+        Icons.widgets_outlined,
+        Icons.widgets,
+        localizations.slot_manager,
+        enabled: appState.connector!.connected,
+      ),
+      _Destination(2, Icons.style_outlined, Icons.style, localizations.cards),
+      _Destination(
+        3,
+        Icons.sensors,
+        Icons.sensors,
+        localizations.read,
+        enabled: appState.connector!.connected,
+      ),
+      _Destination(
+        4,
+        Icons.nfc,
+        Icons.nfc,
+        localizations.write_card,
+        enabled: appState.connector!.connected,
+      ),
+      _Destination(
+        5,
+        Icons.handyman_outlined,
+        Icons.handyman,
+        localizations.tools,
+      ),
+      _Destination(
+        6,
+        Icons.extension_outlined,
+        Icons.extension,
+        localizations.plugins,
+      ),
+      _Destination(
+        7,
+        Icons.settings_outlined,
+        Icons.settings,
+        localizations.settings,
+      ),
+      if (appState.devMode)
+        _Destination(
+          8,
+          Icons.bug_report_outlined,
+          Icons.bug_report,
+          localizations.debug,
+        ),
+    ];
 
     switch (selectedIndex) {
       // Sidebar Navigation
@@ -372,6 +445,20 @@ class _MainPageState extends State<MainPage> {
       case 8:
         page = const DebugPage();
         break;
+      case morePage:
+        page = MorePage(
+          entries: [
+            for (final destination in destinations.skip(_barItems))
+              MoreEntry(
+                destination.index,
+                destination.icon,
+                destination.label,
+                enabled: destination.enabled,
+              ),
+          ],
+          onSelected: _select,
+        );
+        break;
       default:
         throw UnimplementedError('no widget for $selectedIndex');
     }
@@ -380,134 +467,139 @@ class _MainPageState extends State<MainPage> {
       WakelockPlus.toggle(enable: page is FlashingPage);
     } catch (_) {}
 
+    final seed = widget.sharedPreferencesProvider.getThemeColor();
+
     return MaterialApp(
       navigatorKey: _navigatorKey,
+      debugShowCheckedModeBanner: false,
       title: 'Chameleon Ultra GUI', // App Name
       locale: widget.sharedPreferencesProvider.getLocale(),
-      localizationsDelegates: AppLocalizations.localizationsDelegates,
+      localizationsDelegates: appLocalizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-            seedColor: widget.sharedPreferencesProvider.getThemeColor()),
-        brightness: Brightness.light,
-        appBarTheme: AppBarTheme(
-            systemOverlayStyle: SystemUiOverlayStyle(
-                statusBarColor: ColorScheme.fromSeed(
-                        seedColor:
-                            widget.sharedPreferencesProvider.getThemeColor(),
-                        brightness: Brightness.light)
-                    .surface,
-                statusBarBrightness: Brightness.light,
-                statusBarIconBrightness: Brightness.dark)),
+      theme: buildAppTheme(
+        seed,
+        Brightness.light,
       ).useCustomSystemFont(Brightness.light),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-            seedColor: widget.sharedPreferencesProvider.getThemeColor(),
-            brightness: Brightness.dark),
-        brightness: Brightness.dark,
-        appBarTheme: AppBarTheme(
-            systemOverlayStyle: SystemUiOverlayStyle(
-                statusBarColor: ColorScheme.fromSeed(
-                        seedColor:
-                            widget.sharedPreferencesProvider.getThemeColor(),
-                        brightness: Brightness.dark)
-                    .surface,
-                statusBarBrightness: Brightness.dark,
-                statusBarIconBrightness: Brightness.light)),
+      darkTheme: buildAppTheme(
+        seed,
+        Brightness.dark,
       ).useCustomSystemFont(Brightness.dark),
       themeMode: widget.sharedPreferencesProvider.getTheme(), // Dark Theme
-      home: LayoutBuilder(// Build Page
-          builder: (context, constraints) {
-        return SafeArea(
-          left: false,
-          right: false,
-          top: false,
-          bottom: true,
-          child: Scaffold(
-              body: Row(
-                children: [
-                  (!appState.connector!.isDFU || !appState.connector!.connected)
-                      ? SafeArea(
+      // Packages still built on the Material library inside Flutter need
+      // the theme passed on to them.
+      // ignore: deprecated_member_use
+      builder: (context, child) => MaterialUiCompatibilityBridge(child: child!),
+      home: LayoutBuilder(
+        // Build Page
+        builder: (context, constraints) {
+          final compact = constraints.maxWidth < 600;
+          final showNavigation =
+              !appState.connector!.isDFU || !appState.connector!.connected;
+
+          return PopScope(
+            // Back walks up to the Device page before leaving the app.
+            canPop: selectedIndex == 0,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              final underMore =
+                  compact &&
+                  selectedIndex >= _barItems &&
+                  selectedIndex != morePage;
+              _select(underMore ? morePage : 0);
+            },
+            child: Scaffold(
+              body: compact || !showNavigation
+                  ? page
+                  : Row(
+                      children: [
+                        SafeArea(
                           child: NavigationRail(
                             key: appState.navigationRailKey,
-                            // Sidebar
+                            scrollable: true,
                             extended: appState.sharedPreferencesProvider
                                 .getSideBarExpanded(),
                             destinations: [
-                              // Sidebar Items
-                              NavigationRailDestination(
-                                icon: const Icon(Icons.home),
-                                label: Text(
-                                    AppLocalizations.of(context)!.home), // Home
-                              ),
-                              NavigationRailDestination(
-                                disabled: !appState.connector!.connected,
-                                icon: const Icon(Icons.widgets),
-                                label: Text(
-                                    AppLocalizations.of(context)!.slot_manager),
-                              ),
-                              NavigationRailDestination(
-                                icon: const Icon(Icons.auto_awesome_motion),
-                                label: Text(
-                                    AppLocalizations.of(context)!.saved_cards),
-                              ),
-                              NavigationRailDestination(
-                                disabled: !appState.connector!.connected,
-                                icon: const Icon(Icons.sensors),
-                                label: Text(
-                                    AppLocalizations.of(context)!.read_card),
-                              ),
-                              NavigationRailDestination(
-                                disabled: !appState.connector!.connected,
-                                icon: const Icon(Icons.system_update_alt),
-                                label: Text(
-                                    AppLocalizations.of(context)!.write_card),
-                              ),
-                              NavigationRailDestination(
-                                icon: const Icon(Icons.handyman),
-                                label:
-                                    Text(AppLocalizations.of(context)!.tools),
-                              ),
-                              NavigationRailDestination(
-                                icon: const Icon(Icons.extension),
-                                label: Text(AppLocalizations.of(context)!.plugins),
-                              ),
-                              NavigationRailDestination(
-                                icon: const Icon(Icons.settings),
-                                label: Text(
-                                    AppLocalizations.of(context)!.settings),
-                              ),
-                              if (appState.devMode)
+                              for (final destination in destinations)
                                 NavigationRailDestination(
-                                  icon: const Icon(Icons.bug_report),
-                                  label: Text(
-                                      '🐞 ${AppLocalizations.of(context)!.debug} 🐞'),
+                                  disabled: !destination.enabled,
+                                  icon: Icon(destination.icon),
+                                  selectedIcon: Icon(destination.selectedIcon),
+                                  label: Text(destination.label),
                                 ),
                             ],
-                            selectedIndex: selectedIndex,
-                            onDestinationSelected: (value) {
-                              setState(() {
-                                selectedIndex = value;
-                              });
-                            },
+                            selectedIndex: selectedIndex < destinations.length
+                                ? selectedIndex
+                                : 0,
+                            onDestinationSelected: _select,
                           ),
-                        )
-                      : const SizedBox(),
-                  Expanded(
-                    child: Container(
-                      color: Theme.of(context).colorScheme.primaryContainer,
-                      child: page,
+                        ),
+                        Expanded(child: page),
+                      ],
                     ),
-                  ),
+              bottomNavigationBar: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const BottomProgressBar(),
+                  if (compact && showNavigation)
+                    NavigationBar(
+                      destinations: [
+                        for (final destination in destinations.take(_barItems))
+                          NavigationDestination(
+                            enabled: destination.enabled,
+                            icon: Icon(destination.icon),
+                            selectedIcon: Icon(destination.selectedIcon),
+                            label: destination.index == 1
+                                ? localizations.nav_slots
+                                : destination.label,
+                          ),
+                        NavigationDestination(
+                          icon: const Icon(Icons.more_horiz),
+                          label: localizations.nav_more,
+                        ),
+                      ],
+                      selectedIndex: selectedIndex < _barItems
+                          ? selectedIndex
+                          : _barItems,
+                      onDestinationSelected: (value) =>
+                          _select(value == _barItems ? morePage : value),
+                    ),
                 ],
               ),
-              bottomNavigationBar: const BottomProgressBar()),
-        );
-      }),
+            ),
+          );
+        },
+      ),
     );
   }
+
+  void _select(int index) => setState(() => selectedIndex = index);
+
+  /// The locale [MaterialApp] will pick, for labels built before it exists.
+  Locale _resolveLocale() => basicLocaleListResolution([
+    widget.sharedPreferencesProvider.getLocale(),
+  ], AppLocalizations.supportedLocales);
+}
+
+/// Page index of the phone-only "More" menu.
+const morePage = 9;
+
+/// How many pages have their own button in a phone's bottom bar.
+const _barItems = 4;
+
+class _Destination {
+  const _Destination(
+    this.index,
+    this.icon,
+    this.selectedIcon,
+    this.label, {
+    this.enabled = true,
+  });
+
+  final int index;
+  final IconData icon;
+  final IconData selectedIcon;
+  final String label;
+  final bool enabled;
 }
 
 class BottomProgressBar extends StatelessWidget {

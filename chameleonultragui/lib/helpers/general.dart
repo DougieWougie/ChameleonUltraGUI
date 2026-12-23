@@ -9,7 +9,7 @@ import 'package:chameleonultragui/helpers/mifare_ultralight/general.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:logger/logger.dart';
 
 // Localizations
@@ -431,7 +431,7 @@ void updateNavigationRailWidth(BuildContext context) async {
     var appState = Provider.of<ChameleonGUIState>(context, listen: false);
     await asyncSleep(500);
     appState.navigationRailSize =
-        appState.navigationRailKey.currentContext!.size;
+        appState.navigationRailKey.currentContext?.size;
     appState.changesMade();
   }
 }

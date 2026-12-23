@@ -1,4 +1,3 @@
-import 'package:chameleonultragui/gui/component/card_button.dart';
 import 'package:chameleonultragui/gui/component/mifare/classic.dart';
 import 'package:chameleonultragui/gui/component/error_message.dart';
 import 'package:chameleonultragui/gui/component/mifare/ultralight.dart';
@@ -10,9 +9,10 @@ import 'package:chameleonultragui/helpers/mifare_ultralight/general.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
 import 'package:chameleonultragui/connector/serial_abstract.dart';
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
+
 import 'dart:async';
 
 // Localizations
@@ -26,7 +26,7 @@ enum MifareClassicState {
   recoveryOngoing,
   dump,
   dumpOngoing,
-  save
+  save,
 }
 
 // cardExist true because we don't show error to user if nothing is done
@@ -39,14 +39,15 @@ class HFCardInfo {
   TagType type;
   bool cardExist;
 
-  HFCardInfo(
-      {this.uid = '',
-      this.sak = '',
-      this.atqa = '',
-      this.tech = '',
-      this.ats = '',
-      this.type = TagType.unknown,
-      this.cardExist = true});
+  HFCardInfo({
+    this.uid = '',
+    this.sak = '',
+    this.atqa = '',
+    this.tech = '',
+    this.ats = '',
+    this.type = TagType.unknown,
+    this.cardExist = true,
+  });
 }
 
 class LFCardInfo {
@@ -98,6 +99,7 @@ class ReadCardPageState extends State<ReadCardPage> {
   bool isContinuousHFScan = false;
   bool isContinuousLFScan = false;
   bool scanInProgress = false;
+  bool _showLF = false;
   Timer? hfScanTimer;
   Timer? lfScanTimer;
 
@@ -131,18 +133,24 @@ class ReadCardPageState extends State<ReadCardPage> {
     card ??= await appState.communicator!.readIoProx();
     card ??= await appState.communicator!.readJablotron();
 
-
-    if (card != null) {
-      setState(() {
+    if (!mounted) return;
+    setState(() {
+      if (card != null) {
         lfInfo.card = card;
-        scanInProgress = false;
-      });
-    } else {
-      setState(() {
+      } else {
         lfInfo.cardExist = false;
-        scanInProgress = false;
-      });
-    }
+      }
+    });
+  }
+
+  Future<void> scanHF() async {
+    final info = await readHFInfo(context, updateMifareClassicRecovery);
+    if (!mounted) return;
+    setState(() {
+      hfInfo = info.$1;
+      mfcInfo = info.$2;
+      mfuInfo = info.$3;
+    });
   }
 
   Future<void> startContinuousHFScan() async {
@@ -163,25 +171,13 @@ class ReadCardPageState extends State<ReadCardPage> {
         return;
       }
 
-      var info = await readHFInfo(context, updateMifareClassicRecovery);
-      setState(() {
-        hfInfo = info.$1;
-        mfcInfo = info.$2;
-        mfuInfo = info.$3;
-      });
-
+      await scanHF();
       if (hfInfo.cardExist && hfInfo.uid.isNotEmpty) {
         stopContinuousHFScan();
       }
     });
 
-    var info = await readHFInfo(context, updateMifareClassicRecovery);
-    setState(() {
-      hfInfo = info.$1;
-      mfcInfo = info.$2;
-      mfuInfo = info.$3;
-    });
-
+    await scanHF();
     if (hfInfo.cardExist && hfInfo.uid.isNotEmpty) {
       stopContinuousHFScan();
     }
@@ -246,8 +242,9 @@ class ReadCardPageState extends State<ReadCardPage> {
 
   @override
   void dispose() {
-    stopContinuousHFScan();
-    stopContinuousLFScan();
+    // Cancel directly: the widget can no longer be rebuilt.
+    hfScanTimer?.cancel();
+    lfScanTimer?.cancel();
     super.dispose();
   }
 
@@ -256,22 +253,24 @@ class ReadCardPageState extends State<ReadCardPage> {
     var localizations = AppLocalizations.of(context)!;
 
     var tags = appState.sharedPreferencesProvider.getCards();
-    tags.add(CardSave(
-      uid: hfInfo.uid,
-      sak: hexToBytes(hfInfo.sak)[0],
-      atqa: hexToBytes(hfInfo.atqa),
-      name: dumpName,
-      tag: hfInfo.type != TagType.unknown ? hfInfo.type : TagType.mifare1K,
-      data: [],
-      ats: (hfInfo.ats != localizations.no)
-          ? hexToBytes(hfInfo.ats)
-          : Uint8List(0),
-      extraData: CardSaveExtra(
-        ultralightSignature: mfuInfo.signature,
-        ultralightVersion: mfuInfo.version,
-        ultralightCounters: [],
+    tags.add(
+      CardSave(
+        uid: hfInfo.uid,
+        sak: hexToBytes(hfInfo.sak)[0],
+        atqa: hexToBytes(hfInfo.atqa),
+        name: dumpName,
+        tag: hfInfo.type != TagType.unknown ? hfInfo.type : TagType.mifare1K,
+        data: [],
+        ats: (hfInfo.ats != localizations.no)
+            ? hexToBytes(hfInfo.ats)
+            : Uint8List(0),
+        extraData: CardSaveExtra(
+          ultralightSignature: mfuInfo.signature,
+          ultralightVersion: mfuInfo.version,
+          ultralightCounters: [],
+        ),
       ),
-    ));
+    );
 
     appState.sharedPreferencesProvider.setCards(tags);
   }
@@ -280,716 +279,386 @@ class ReadCardPageState extends State<ReadCardPage> {
     var appState = Provider.of<ChameleonGUIState>(context, listen: false);
 
     var tags = appState.sharedPreferencesProvider.getCards();
-    tags.add(CardSave(
-        uid: lfInfo.card.toString(), name: dumpName, tag: lfInfo.card!.type));
+    tags.add(
+      CardSave(
+        uid: lfInfo.card.toString(),
+        name: dumpName,
+        tag: lfInfo.card!.type,
+      ),
+    );
     appState.sharedPreferencesProvider.setCards(tags);
   }
 
-  Widget buildFieldRow(String label, String value, double fontSize) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 8.0),
-      child: Text(
-        '$label: $value',
-        textAlign: (MediaQuery.of(context).size.width < 800)
-            ? TextAlign.left
-            : TextAlign.center,
-        style: TextStyle(
-          fontWeight: FontWeight.bold,
-          fontSize: fontSize,
+  /// Runs [scan] on an Ultra; a Lite has no reader.
+  Future<void> _scan(Future<void> Function() scan) async {
+    final appState = context.read<ChameleonGUIState>();
+    final localizations = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+
+    if (appState.connector!.device == ChameleonDevice.lite) {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(localizations.no_supported),
+          content: Text(localizations.lite_no_read),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(localizations.ok),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    if (appState.connector!.device != ChameleonDevice.ultra) {
+      appState.changesMade();
+      return;
+    }
+
+    setState(() => scanInProgress = true);
+    try {
+      await scan();
+    } catch (e) {
+      appState.log!.e(e);
+      messenger.showSnackBar(SnackBar(content: Text('$e')));
+    } finally {
+      if (mounted) setState(() => scanInProgress = false);
+    }
+  }
+
+  Future<void> _askNameAndSave(Future<void> Function() save) async {
+    final localizations = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    dumpName = '';
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(localizations.enter_name_of_card),
+        content: TextField(
+          autofocus: true,
+          onChanged: (value) => dumpName = value,
+          decoration: InputDecoration(labelText: localizations.name),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(localizations.cancel),
+          ),
+          FilledButton(
+            onPressed: () async {
+              await save();
+              messenger.showSnackBar(
+                SnackBar(content: Text(localizations.card_saved)),
+              );
+              if (dialogContext.mounted) Navigator.pop(dialogContext);
+            },
+            child: Text(localizations.save),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _overrideType() async {
+    final appState = context.read<ChameleonGUIState>();
+    final localizations = AppLocalizations.of(context)!;
+
+    final type = await showDialog<TagType>(
+      context: context,
+      builder: (dialogContext) => SimpleDialog(
+        title: Text(localizations.override_card_type),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+            child: Text(localizations.override_card_type_description),
+          ),
+          for (final type in [
+            ...getTagTypesByFrequency(TagFrequency.hf),
+            TagType.unknown,
+          ])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialogContext, type),
+              child: Text(chameleonTagToString(type, localizations)),
+            ),
+        ],
+      ),
+    );
+    if (type == null || !mounted) return;
+
+    setState(() {
+      hfInfo.type = type;
+      hfInfo.tech = chameleonTagToString(type, localizations);
+    });
+    if (isMifareClassic(type)) {
+      final info = await performMifareClassicScan(
+        appState.communicator!,
+        mfcInfo,
+        context,
+        updateMifareClassicRecovery,
+        override: type,
+      );
+      if (mounted) setState(() => mfcInfo = info.$2);
+    } else if (isMifareUltralight(type)) {
+      final info = await performMifareUltralightScan(
+        appState.communicator!,
+        mfuInfo,
+        override: type,
+      );
+      if (mounted) setState(() => mfuInfo = info.$2);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
+
+    return Scaffold(
+      appBar: AppBar(title: Text(localizations.read_card)),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SegmentedButton<bool>(
+                  style: const ButtonStyle(
+                    minimumSize: WidgetStatePropertyAll(Size.fromHeight(48)),
+                  ),
+                  segments: [
+                    ButtonSegment(
+                      value: false,
+                      icon: const Icon(Icons.contactless),
+                      label: Text(localizations.read_hf),
+                    ),
+                    ButtonSegment(
+                      value: true,
+                      icon: const Icon(Icons.sensors),
+                      label: Text(localizations.read_lf),
+                    ),
+                  ],
+                  selected: {_showLF},
+                  onSelectionChanged: (value) =>
+                      setState(() => _showLF = value.first),
+                ),
+                const SizedBox(height: 16),
+                // Both stay built, so a key recovery survives switching.
+                IndexedStack(
+                  index: _showLF ? 1 : 0,
+                  children: [_buildHF(localizations), _buildLF(localizations)],
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
+  Widget _buildHF(AppLocalizations localizations) {
+    final found = hfInfo.uid.isNotEmpty;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        _ScanButtons(
+          busy: scanInProgress,
+          continuous: isContinuousHFScan,
+          onScan: () => _scan(scanHF),
+          onContinuous: () => _scan(startContinuousHFScan),
+          onStop: stopContinuousHFScan,
+        ),
+        if (!hfInfo.cardExist)
+          ErrorMessage(errorMessage: localizations.no_card_found),
+        if (!found && hfInfo.cardExist) const _ScanHint(),
+        if (found)
+          _ResultCard(
+            type: hfInfo.tech,
+            uid: hfInfo.uid,
+            onEditType: _overrideType,
+            details: {
+              localizations.sak: hfInfo.sak,
+              localizations.atqa: hfInfo.atqa,
+              localizations.ats: hfInfo.ats,
+              if (isMifareClassic(hfInfo.type) && mfcInfo.ntLevel != null)
+                localizations.prng_type: mfClassicGetPrngType(
+                  mfcInfo.ntLevel!,
+                  localizations,
+                ),
+              if (isMifareClassic(hfInfo.type) && mfcInfo.hasBackdoor != null)
+                localizations.has_backdoor_support: mfcInfo.hasBackdoor!
+                    ? localizations.yes
+                    : localizations.no,
+            },
+            saveLabel: localizations.save_only_uid,
+            onSave: () => _askNameAndSave(saveHFCard),
+          ),
+        if (isMifareClassic(hfInfo.type))
+          MifareClassicHelper(mfcInfo: mfcInfo, hfInfo: hfInfo),
+        if (isMifareUltralight(hfInfo.type))
+          MifareUltralightHelper(hfInfo: hfInfo),
+      ],
+    );
+  }
+
+  Widget _buildLF(AppLocalizations localizations) {
+    final card = lfInfo.card;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 12,
+      children: [
+        _ScanButtons(
+          busy: scanInProgress,
+          continuous: isContinuousLFScan,
+          onScan: () => _scan(readLFInfo),
+          onContinuous: () => _scan(startContinuousLFScan),
+          onStop: stopContinuousLFScan,
+        ),
+        if (!lfInfo.cardExist)
+          ErrorMessage(errorMessage: localizations.no_card_found),
+        if (card == null && lfInfo.cardExist) const _ScanHint(),
+        if (card != null)
+          _ResultCard(
+            type: chameleonTagToString(card.type, localizations),
+            uid: card.toViewableString(),
+            saveLabel: localizations.save,
+            onSave: () => _askNameAndSave(saveLFCard),
+          ),
+      ],
+    );
+  }
+}
+
+class _ScanButtons extends StatelessWidget {
+  const _ScanButtons({
+    required this.busy,
+    required this.continuous,
+    required this.onScan,
+    required this.onContinuous,
+    required this.onStop,
+  });
+
+  final bool busy;
+  final bool continuous;
+  final VoidCallback onScan;
+  final VoidCallback onContinuous;
+  final VoidCallback onStop;
+
   @override
   Widget build(BuildContext context) {
-    final screenSize = MediaQuery.of(context).size;
-    var localizations = AppLocalizations.of(context)!;
-    final isSmallScreen = screenSize.width < 800;
+    final localizations = AppLocalizations.of(context)!;
 
-    double fieldFontSize = isSmallScreen ? 16 : 20;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        FilledButton.icon(
+          style: const ButtonStyle(
+            minimumSize: WidgetStatePropertyAll(Size.fromHeight(72)),
+          ),
+          onPressed: busy || continuous ? null : onScan,
+          icon: const Icon(Icons.contactless),
+          label: Text(localizations.read),
+        ),
+        if (busy || continuous) const LinearProgressIndicator(),
+        TextButton(
+          onPressed: continuous ? onStop : (busy ? null : onContinuous),
+          child: Text(
+            continuous ? localizations.cancel : localizations.continuous_scan,
+          ),
+        ),
+      ],
+    );
+  }
+}
 
-    var appState = context.watch<ChameleonGUIState>();
+class _ScanHint extends StatelessWidget {
+  const _ScanHint();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(localizations.read_card),
-      ),
-      body: SingleChildScrollView(
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(24),
+    child: Text(
+      AppLocalizations.of(context)!.hold_card_hint,
+      textAlign: TextAlign.center,
+      style: Theme.of(context).textTheme.bodyLarge,
+    ),
+  );
+}
+
+/// What was read: type and UID up front, the rest folded away.
+class _ResultCard extends StatelessWidget {
+  const _ResultCard({
+    required this.type,
+    required this.uid,
+    required this.saveLabel,
+    required this.onSave,
+    this.details = const {},
+    this.onEditType,
+  });
+
+  final String type;
+  final String uid;
+  final String saveLabel;
+  final VoidCallback onSave;
+  final Map<String, String> details;
+  final VoidCallback? onEditType;
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Card(
-                elevation: 3,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        localizations.hf_tag_info,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      buildFieldRow(
-                          localizations.uid, hfInfo.uid, fieldFontSize),
-                      buildFieldRow(
-                          localizations.sak, hfInfo.sak, fieldFontSize),
-                      buildFieldRow(
-                          localizations.atqa, hfInfo.atqa, fieldFontSize),
-                      buildFieldRow(
-                          localizations.ats, hfInfo.ats, fieldFontSize),
-                      const SizedBox(height: 16),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            '${localizations.card_tech}: ${hfInfo.tech}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(fontSize: fieldFontSize),
-                          ),
-                          if (hfInfo.uid.isNotEmpty) ...[
-                            const SizedBox(width: 8),
-                            IconButton(
-                              onPressed: () {
-                                showDialog(
-                                  context: context,
-                                  builder: (BuildContext context) {
-                                    return AlertDialog(
-                                      title: Text(
-                                          localizations.override_card_type),
-                                      content: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text(
-                                            localizations
-                                                .override_card_type_description,
-                                            style:
-                                                const TextStyle(fontSize: 14),
-                                          ),
-                                          const SizedBox(height: 16),
-                                          DropdownButton<TagType?>(
-                                            isExpanded: true,
-                                            value: hfInfo.type,
-                                            onChanged:
-                                                (TagType? newValue) async {
-                                              setState(() {
-                                                hfInfo.type = newValue!;
-                                                hfInfo.tech =
-                                                    chameleonTagToString(
-                                                        newValue,
-                                                        localizations);
-                                              });
-
-                                              if (isMifareClassic(newValue!)) {
-                                                var info =
-                                                    await performMifareClassicScan(
-                                                        appState.communicator!,
-                                                        mfcInfo,
-                                                        context,
-                                                        updateMifareClassicRecovery,
-                                                        override: newValue);
-                                                setState(() {
-                                                  mfcInfo = info.$2;
-                                                });
-                                              } else if (isMifareUltralight(
-                                                  newValue)) {
-                                                var info =
-                                                    await performMifareUltralightScan(
-                                                        appState.communicator!,
-                                                        mfuInfo,
-                                                        override: newValue);
-                                                setState(() {
-                                                  mfuInfo = info.$2;
-                                                });
-                                              }
-
-                                              if (context.mounted) {
-                                                Navigator.of(context).pop();
-                                              }
-                                            },
-                                            items: [
-                                              ...[
-                                                ...getTagTypesByFrequency(
-                                                    TagFrequency.hf),
-                                                TagType.unknown
-                                              ].map((TagType tagType) {
-                                                return DropdownMenuItem<
-                                                    TagType?>(
-                                                  value: tagType,
-                                                  child: Text(
-                                                      chameleonTagToString(
-                                                          tagType,
-                                                          localizations)),
-                                                );
-                                              }),
-                                            ],
-                                          ),
-                                        ],
-                                      ),
-                                      actions: [
-                                        TextButton(
-                                          onPressed: () =>
-                                              Navigator.of(context).pop(),
-                                          child: Text(localizations.cancel),
-                                        ),
-                                      ],
-                                    );
-                                  },
-                                );
-                              },
-                              icon: const Icon(Icons.edit),
-                              iconSize: 20,
-                              padding: const EdgeInsets.all(4),
-                              constraints: const BoxConstraints(
-                                minWidth: 32,
-                                minHeight: 32,
-                              ),
-                              tooltip: localizations.override_card_type,
-                            ),
-                          ],
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      if (isMifareClassic(hfInfo.type)) ...[
-                        if (mfcInfo.ntLevel != null)
-                          buildFieldRow(
-                              localizations.prng_type,
-                              mfClassicGetPrngType(
-                                  mfcInfo.ntLevel!, localizations),
-                              fieldFontSize),
-                        if (mfcInfo.hasBackdoor != null)
-                          buildFieldRow(
-                              localizations.has_backdoor_support,
-                              mfcInfo.hasBackdoor!
-                                  ? localizations.yes
-                                  : localizations.no,
-                              fieldFontSize),
-                        const SizedBox(height: 16),
-                      ],
-                      isSmallScreen
-                          ? Column(
-                              children: [
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton(
-                                    onPressed: scanInProgress
-                                        ? null
-                                        : () async {
-                                            if (appState.connector!.device ==
-                                                ChameleonDevice.ultra) {
-                                              setState(() {
-                                                scanInProgress = true;
-                                              });
-                                              var info = await readHFInfo(
-                                                  context,
-                                                  updateMifareClassicRecovery);
-                                              setState(() {
-                                                hfInfo = info.$1;
-                                                mfcInfo = info.$2;
-                                                mfuInfo = info.$3;
-                                                scanInProgress = false;
-                                              });
-                                            } else if (appState
-                                                    .connector!.device ==
-                                                ChameleonDevice.lite) {
-                                              showDialog<String>(
-                                                context: context,
-                                                builder:
-                                                    (BuildContext context) =>
-                                                        AlertDialog(
-                                                  title: Text(localizations
-                                                      .no_supported),
-                                                  content: Text(
-                                                      localizations
-                                                          .lite_no_read,
-                                                      style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold)),
-                                                  actions: <Widget>[
-                                                    TextButton(
-                                                      onPressed: () =>
-                                                          Navigator.pop(context,
-                                                              localizations.ok),
-                                                      child: Text(
-                                                          localizations.ok),
-                                                    ),
-                                                  ],
-                                                ),
-                                              );
-                                            } else {
-                                              appState.changesMade();
-                                            }
-                                          },
-                                    style: customCardButtonStyle(appState),
-                                    child: Text(localizations.read),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton(
-                                    onPressed: isContinuousHFScan
-                                        ? () => stopContinuousHFScan()
-                                        : () async {
-                                            if (appState.connector!.device ==
-                                                ChameleonDevice.ultra) {
-                                              await startContinuousHFScan();
-                                            } else if (appState
-                                                    .connector!.device ==
-                                                ChameleonDevice.lite) {
-                                              showDialog<String>(
-                                                context: context,
-                                                builder:
-                                                    (BuildContext context) =>
-                                                        AlertDialog(
-                                                  title: Text(localizations
-                                                      .no_supported),
-                                                  content: Text(
-                                                      localizations
-                                                          .lite_no_read,
-                                                      style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold)),
-                                                  actions: <Widget>[
-                                                    TextButton(
-                                                      onPressed: () =>
-                                                          Navigator.pop(context,
-                                                              localizations.ok),
-                                                      child: Text(
-                                                          localizations.ok),
-                                                    ),
-                                                  ],
-                                                ),
-                                              );
-                                            } else {
-                                              appState.changesMade();
-                                            }
-                                          },
-                                    style: customCardButtonStyle(appState),
-                                    child: Text(isContinuousHFScan
-                                        ? localizations.cancel
-                                        : localizations.continuous_scan),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Row(
-                              children: [
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: () async {
-                                      if (appState.connector!.device ==
-                                          ChameleonDevice.ultra) {
-                                        var info = await readHFInfo(context,
-                                            updateMifareClassicRecovery);
-                                        setState(() {
-                                          hfInfo = info.$1;
-                                          mfcInfo = info.$2;
-                                          mfuInfo = info.$3;
-                                        });
-                                      } else if (appState.connector!.device ==
-                                          ChameleonDevice.lite) {
-                                        showDialog<String>(
-                                          context: context,
-                                          builder: (BuildContext context) =>
-                                              AlertDialog(
-                                            title: Text(
-                                                localizations.no_supported),
-                                            content: Text(
-                                                localizations.lite_no_read,
-                                                style: const TextStyle(
-                                                    fontWeight:
-                                                        FontWeight.bold)),
-                                            actions: <Widget>[
-                                              TextButton(
-                                                onPressed: () => Navigator.pop(
-                                                    context, localizations.ok),
-                                                child: Text(localizations.ok),
-                                              ),
-                                            ],
-                                          ),
-                                        );
-                                      } else {
-                                        appState.changesMade();
-                                      }
-                                    },
-                                    style: customCardButtonStyle(appState),
-                                    child: Text(localizations.read),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: isContinuousHFScan
-                                        ? () => stopContinuousHFScan()
-                                        : () async {
-                                            if (appState.connector!.device ==
-                                                ChameleonDevice.ultra) {
-                                              await startContinuousHFScan();
-                                            } else if (appState
-                                                    .connector!.device ==
-                                                ChameleonDevice.lite) {
-                                              showDialog<String>(
-                                                context: context,
-                                                builder:
-                                                    (BuildContext context) =>
-                                                        AlertDialog(
-                                                  title: Text(localizations
-                                                      .no_supported),
-                                                  content: Text(
-                                                      localizations
-                                                          .lite_no_read,
-                                                      style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold)),
-                                                  actions: <Widget>[
-                                                    TextButton(
-                                                      onPressed: () =>
-                                                          Navigator.pop(context,
-                                                              localizations.ok),
-                                                      child: Text(
-                                                          localizations.ok),
-                                                    ),
-                                                  ],
-                                                ),
-                                              );
-                                            } else {
-                                              appState.changesMade();
-                                            }
-                                          },
-                                    style: customCardButtonStyle(appState),
-                                    child: Text(isContinuousHFScan
-                                        ? localizations.cancel
-                                        : localizations.continuous_scan),
-                                  ),
-                                ),
-                              ],
-                            ),
-                      if (!hfInfo.cardExist) ...[
-                        const SizedBox(height: 16),
-                        ErrorMessage(errorMessage: localizations.no_card_found)
-                      ],
-                      if (hfInfo.uid != "") ...[
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () async {
-                            await showDialog(
-                              context: context,
-                              builder: (BuildContext context) {
-                                return AlertDialog(
-                                  title: Text(localizations.enter_name_of_card),
-                                  content: TextField(
-                                    onChanged: (value) {
-                                      setState(() {
-                                        dumpName = value;
-                                      });
-                                    },
-                                  ),
-                                  actions: [
-                                    ElevatedButton(
-                                      onPressed: () async {
-                                        await saveHFCard();
-                                        if (context.mounted) {
-                                          Navigator.pop(context);
-                                        }
-                                      },
-                                      child: Text(localizations.ok),
-                                    ),
-                                    ElevatedButton(
-                                      onPressed: () {
-                                        Navigator.pop(
-                                            context); // Close the modal without saving
-                                      },
-                                      child: Text(localizations.cancel),
-                                    ),
-                                  ],
-                                );
-                              },
-                            );
-                          },
-                          style: customCardButtonStyle(appState),
-                          child: Text(localizations.save_only_uid),
-                        ),
-                      ],
-                      if (isMifareClassic(hfInfo.type))
-                        MifareClassicHelper(mfcInfo: mfcInfo, hfInfo: hfInfo),
-                      if (isMifareUltralight(hfInfo.type))
-                        MifareUltralightHelper(hfInfo: hfInfo)
-                    ],
+            Row(
+              children: [
+                Expanded(child: Text(type, style: theme.textTheme.titleLarge)),
+                if (onEditType != null)
+                  IconButton(
+                    tooltip: localizations.override_card_type,
+                    onPressed: onEditType,
+                    icon: const Icon(Icons.edit),
                   ),
-                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            SelectableText(
+              '${localizations.uid}: $uid',
+              style: theme.textTheme.bodyLarge?.copyWith(
+                fontFamily: 'RobotoMono',
               ),
             ),
-            Center(
-              child: Card(
-                elevation: 3,
-                child: Padding(
-                  padding: const EdgeInsets.all(16.0),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text(
-                        localizations.lf_tag_info,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      buildFieldRow(
-                          localizations.uid,
-                          lfInfo.card != null
-                              ? lfInfo.card!.toViewableString()
-                              : '',
-                          fieldFontSize),
-                      const SizedBox(height: 16),
-                      Text(
-                        '${localizations.card_tech}: ${(lfInfo.card != null ? chameleonTagToString(lfInfo.card!.type, localizations) : '')}',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: fieldFontSize),
-                      ),
-                      const SizedBox(height: 16),
-                      isSmallScreen
-                          ? Column(
-                              children: [
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton(
-                                    onPressed: scanInProgress
-                                        ? null
-                                        : () async {
-                                            if (appState.connector!.device ==
-                                                ChameleonDevice.ultra) {
-                                              setState(() {
-                                                scanInProgress = true;
-                                              });
-                                              await readLFInfo();
-                                            } else if (appState
-                                                    .connector!.device ==
-                                                ChameleonDevice.lite) {
-                                              showDialog<String>(
-                                                context: context,
-                                                builder:
-                                                    (BuildContext context) =>
-                                                        AlertDialog(
-                                                  title: Text(localizations
-                                                      .no_supported),
-                                                  content: Text(
-                                                      localizations
-                                                          .lite_no_read,
-                                                      style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold)),
-                                                  actions: <Widget>[
-                                                    TextButton(
-                                                      onPressed: () =>
-                                                          Navigator.pop(context,
-                                                              localizations.ok),
-                                                      child: Text(
-                                                          localizations.ok),
-                                                    ),
-                                                  ],
-                                                ),
-                                              );
-                                            } else {
-                                              appState.changesMade();
-                                            }
-                                          },
-                                    style: customCardButtonStyle(appState),
-                                    child: Text(localizations.read),
-                                  ),
-                                ),
-                                const SizedBox(height: 8),
-                                SizedBox(
-                                  width: double.infinity,
-                                  child: ElevatedButton(
-                                    onPressed: isContinuousLFScan
-                                        ? () => stopContinuousLFScan()
-                                        : () async {
-                                            if (appState.connector!.device ==
-                                                ChameleonDevice.ultra) {
-                                              await startContinuousLFScan();
-                                            } else if (appState
-                                                    .connector!.device ==
-                                                ChameleonDevice.lite) {
-                                              showDialog<String>(
-                                                context: context,
-                                                builder:
-                                                    (BuildContext context) =>
-                                                        AlertDialog(
-                                                  title: Text(localizations
-                                                      .no_supported),
-                                                  content: Text(
-                                                      localizations
-                                                          .lite_no_read,
-                                                      style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold)),
-                                                  actions: <Widget>[
-                                                    TextButton(
-                                                      onPressed: () =>
-                                                          Navigator.pop(context,
-                                                              localizations.ok),
-                                                      child: Text(
-                                                          localizations.ok),
-                                                    ),
-                                                  ],
-                                                ),
-                                              );
-                                            } else {
-                                              appState.changesMade();
-                                            }
-                                          },
-                                    style: customCardButtonStyle(appState),
-                                    child: Text(isContinuousLFScan
-                                        ? localizations.cancel
-                                        : localizations.continuous_scan),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : Row(
-                              children: [
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: () async {
-                                      if (appState.connector!.device ==
-                                          ChameleonDevice.ultra) {
-                                        await readLFInfo();
-                                      } else if (appState.connector!.device ==
-                                          ChameleonDevice.lite) {
-                                        showDialog<String>(
-                                          context: context,
-                                          builder: (BuildContext context) =>
-                                              AlertDialog(
-                                            title: Text(
-                                                localizations.no_supported),
-                                            content: Text(
-                                                localizations.lite_no_read,
-                                                style: const TextStyle(
-                                                    fontWeight:
-                                                        FontWeight.bold)),
-                                            actions: <Widget>[
-                                              TextButton(
-                                                onPressed: () => Navigator.pop(
-                                                    context, localizations.ok),
-                                                child: Text(localizations.ok),
-                                              ),
-                                            ],
-                                          ),
-                                        );
-                                      } else {
-                                        appState.changesMade();
-                                      }
-                                    },
-                                    style: customCardButtonStyle(appState),
-                                    child: Text(localizations.read),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: ElevatedButton(
-                                    onPressed: isContinuousLFScan
-                                        ? () => stopContinuousLFScan()
-                                        : () async {
-                                            if (appState.connector!.device ==
-                                                ChameleonDevice.ultra) {
-                                              await startContinuousLFScan();
-                                            } else if (appState
-                                                    .connector!.device ==
-                                                ChameleonDevice.lite) {
-                                              showDialog<String>(
-                                                context: context,
-                                                builder:
-                                                    (BuildContext context) =>
-                                                        AlertDialog(
-                                                  title: Text(localizations
-                                                      .no_supported),
-                                                  content: Text(
-                                                      localizations
-                                                          .lite_no_read,
-                                                      style: const TextStyle(
-                                                          fontWeight:
-                                                              FontWeight.bold)),
-                                                  actions: <Widget>[
-                                                    TextButton(
-                                                      onPressed: () =>
-                                                          Navigator.pop(context,
-                                                              localizations.ok),
-                                                      child: Text(
-                                                          localizations.ok),
-                                                    ),
-                                                  ],
-                                                ),
-                                              );
-                                            } else {
-                                              appState.changesMade();
-                                            }
-                                          },
-                                    style: customCardButtonStyle(appState),
-                                    child: Text(isContinuousLFScan
-                                        ? localizations.cancel
-                                        : localizations.continuous_scan),
-                                  ),
-                                ),
-                              ],
-                            ),
-                      if (!lfInfo.cardExist) ...[
-                        const SizedBox(height: 16),
-                        ErrorMessage(errorMessage: localizations.no_card_found)
-                      ],
-                      if (lfInfo.card != null) ...[
-                        const SizedBox(height: 16),
-                        ElevatedButton(
-                          onPressed: () async {
-                            await showDialog(
-                              context: context,
-                              builder: (BuildContext context) {
-                                return AlertDialog(
-                                  title: Text(localizations.enter_name_of_card),
-                                  content: TextField(
-                                    onChanged: (value) {
-                                      setState(() {
-                                        dumpName = value;
-                                      });
-                                    },
-                                  ),
-                                  actions: [
-                                    ElevatedButton(
-                                      onPressed: () async {
-                                        await saveLFCard();
-                                        if (context.mounted) {
-                                          Navigator.pop(context);
-                                        }
-                                      },
-                                      child: Text(localizations.ok),
-                                    ),
-                                    ElevatedButton(
-                                      onPressed: () {
-                                        Navigator.pop(
-                                            context); // Close the modal without saving
-                                      },
-                                      child: Text(localizations.cancel),
-                                    ),
-                                  ],
-                                );
-                              },
-                            );
-                          },
-                          style: customCardButtonStyle(appState),
-                          child: Text(localizations.save),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
+            if (details.isNotEmpty)
+              ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                shape: const Border(),
+                collapsedShape: const Border(),
+                title: Text(localizations.card_details),
+                expandedAlignment: Alignment.centerLeft,
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final detail in details.entries)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: SelectableText('${detail.key}: ${detail.value}'),
+                    ),
+                ],
               ),
+            const SizedBox(height: 12),
+            FilledButton.tonalIcon(
+              onPressed: onSave,
+              icon: const Icon(Icons.bookmark_add_outlined),
+              label: Text(saveLabel),
             ),
           ],
         ),

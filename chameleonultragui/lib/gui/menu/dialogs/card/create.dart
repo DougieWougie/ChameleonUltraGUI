@@ -8,9 +8,9 @@ import 'package:chameleonultragui/helpers/mifare_ultralight/general.dart';
 import 'package:chameleonultragui/helpers/validators.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'package:chameleonultragui/gui/component/color_picker.dart';
 import 'package:provider/provider.dart';
 
 // Localizations
@@ -166,7 +166,7 @@ class CardCreateMenuState extends State<CardCreateMenu> {
                                 return AlertDialog(
                                   title: Text(localizations.pick_color),
                                   content: SingleChildScrollView(
-                                    child: ColorPicker(
+                                    child: AppColorPicker(
                                       pickerColor: pickerColor,
                                       onColorChanged: (Color color) {
                                         setState(() {

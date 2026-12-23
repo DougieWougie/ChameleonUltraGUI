@@ -2,8 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/material.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:chameleonultragui/gui/component/color_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/gui/page/marketplace.dart';
@@ -384,7 +384,7 @@ class _PluginEditorState extends State<_PluginEditor> {
       builder: (context) => AlertDialog(
         title: Text(_localizations.pick_color),
         content: SingleChildScrollView(
-          child: ColorPicker(
+          child: AppColorPicker(
             pickerColor: picked,
             onColorChanged: (color) => picked = color,
             pickerAreaHeightPercent: 0.8,

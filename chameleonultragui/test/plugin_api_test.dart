@@ -11,7 +11,7 @@ import 'package:chameleonultragui/plugins/plugin.dart';
 import 'package:chameleonultragui/plugins/runtime.dart';
 import 'package:chameleonultragui/plugins/store.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:chameleonultragui/generated/i18n/app_localizations.dart';

@@ -1,9 +1,9 @@
 import 'package:chameleonultragui/helpers/validators.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
 import 'package:provider/provider.dart';
 import 'package:chameleonultragui/main.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
+import 'package:chameleonultragui/gui/component/color_picker.dart';
 
 // Localizations
 import 'package:chameleonultragui/generated/i18n/app_localizations.dart';
@@ -70,7 +70,7 @@ class DictionaryEditMenuState extends State<DictionaryEditMenu> {
                               return AlertDialog(
                                 title: Text('${localizations.pick_color}!'),
                                 content: SingleChildScrollView(
-                                  child: ColorPicker(
+                                  child: AppColorPicker(
                                     pickerColor: pickerColor,
                                     onColorChanged: (Color color) {
                                       setState(() {

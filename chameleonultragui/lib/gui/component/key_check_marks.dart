@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:chameleonultragui/helpers/mifare_classic/recovery.dart';
 import 'package:chameleonultragui/helpers/general.dart';
 import 'package:chameleonultragui/generated/i18n/app_localizations.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class KeyCheckMarks extends StatefulWidget {
   final int checkmarkCount;

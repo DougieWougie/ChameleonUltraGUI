@@ -1,6 +1,6 @@
 import 'package:chameleonultragui/helpers/mifare_ultralight/general.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 class MifareUltralightDumpHighlighter {
   static Color getUidColor(BuildContext context) {

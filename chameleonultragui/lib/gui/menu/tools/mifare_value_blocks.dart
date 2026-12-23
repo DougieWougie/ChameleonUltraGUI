@@ -2,6 +2,7 @@ import 'package:chameleonultragui/gui/component/cancel_recovery.dart';
 import 'package:chameleonultragui/generated/i18n/app_localizations.dart';
 import 'package:chameleonultragui/gui/component/key_check_marks.dart';
 import 'package:chameleonultragui/gui/component/card_button.dart';
+import 'package:chameleonultragui/gui/component/section.dart';
 import 'package:chameleonultragui/gui/menu/dialogs/dictionary/export.dart';
 import 'package:chameleonultragui/gui/page/read_card.dart';
 import 'package:chameleonultragui/helpers/definitions.dart';
@@ -11,7 +12,7 @@ import 'package:chameleonultragui/helpers/mifare_classic/recovery.dart';
 import 'package:chameleonultragui/helpers/mifare_classic/value_blocks.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 class MifareValueBlocksTool extends StatefulWidget {
@@ -182,7 +183,8 @@ class _MifareValueBlocksToolState extends State<MifareValueBlocksTool> {
         key: ObjectKey(card),
         controller: _recoveryController,
         initiallyExpanded: !recovery.allKeysExists,
-        title: Text(l.keys),
+        title: Text(l.value_block_keys),
+        subtitle: recovery.allKeysExists ? null : Text(l.value_block_keys_hint),
         childrenPadding: const EdgeInsets.all(16),
         children: [
           AbsorbPointer(
@@ -307,8 +309,7 @@ class _MifareValueBlocksToolState extends State<MifareValueBlocksTool> {
         ? l.value_block_data
         : '$value';
     return SizedBox(
-      width: 112,
-      height: 102,
+      height: 84,
       child: Tooltip(
         message: '${l.block} $block • $label',
         child: Card(
@@ -348,7 +349,7 @@ class _MifareValueBlocksToolState extends State<MifareValueBlocksTool> {
                     children: [
                       Expanded(
                         child: Text(
-                          '${l.block} $block',
+                          '$block',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.labelMedium,
@@ -360,7 +361,8 @@ class _MifareValueBlocksToolState extends State<MifareValueBlocksTool> {
                   ),
                   const Spacer(),
                   Text(
-                    label,
+                    // Locked and reserved blocks show only the padlock.
+                    !isData || !knownKey ? '' : label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: value != null
@@ -384,43 +386,94 @@ class _MifareValueBlocksToolState extends State<MifareValueBlocksTool> {
     );
   }
 
-  Widget _layout(MifareValueBlocks card) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Text(l.value_block_layout, style: Theme.of(context).textTheme.titleLarge),
-      const SizedBox(height: 8),
-      for (var sector = 0; sector < card.sectorCount; sector++)
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  '${l.sector} $sector',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (
-                      var offset = 0;
-                      offset < mfClassicGetBlockCountBySector(sector);
-                      offset++
-                    )
-                      _block(
-                        card,
-                        mfClassicGetFirstBlockCountBySector(sector) + offset,
-                      ),
-                  ],
-                ),
-              ],
+  /// The blocks that hold a number, which is what most people are after.
+  Widget _values(MifareValueBlocks card) {
+    final blocks = [
+      for (var block = 0; block < card.blockCount; block++)
+        if (card.isDataBlock(block) && card.value(block) != null) block,
+    ];
+    final selected = _chooseDestination ? _destination : _source;
+
+    return Section(
+      title: l.value_blocks_found,
+      children: [
+        if (blocks.isEmpty)
+          ListTile(title: Text(l.value_block_none_found))
+        else
+          for (final block in blocks)
+            ListTile(
+              key: ValueKey('value-row-$block'),
+              selected: block == selected,
+              leading: Icon(
+                block == selected
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+              ),
+              title: Text(
+                '${card.value(block)}',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              subtitle: Text('${l.block} $block'),
+              onTap: _busy
+                  ? null
+                  : () => setState(() {
+                      if (_chooseDestination) {
+                        _destination = block;
+                      } else {
+                        _source = block;
+                      }
+                      _error = null;
+                      _result = null;
+                    }),
             ),
-          ),
+      ],
+    );
+  }
+
+  Widget _sector(MifareValueBlocks card, int sector) {
+    final first = mfClassicGetFirstBlockCountBySector(sector);
+    final count = mfClassicGetBlockCountBySector(sector);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 4,
+      children: [
+        Text(
+          '${l.sector} $sector',
+          style: Theme.of(context).textTheme.titleSmall,
         ),
-    ],
+        for (var row = 0; row < count; row += 4)
+          Row(
+            spacing: 4,
+            children: [
+              for (var offset = row; offset < row + 4; offset++)
+                Expanded(child: _block(card, first + offset)),
+            ],
+          ),
+      ],
+    );
+  }
+
+  Widget _layout(MifareValueBlocks card) => Card(
+    child: ExpansionTile(
+      key: ValueKey('all-blocks-${identityHashCode(card)}'),
+      shape: const Border(),
+      title: Text(l.value_block_layout),
+      // With nothing to list, the grid is the only way to pick a block.
+      initiallyExpanded: !List.generate(
+        card.blockCount,
+        (block) => block,
+      ).any((block) => card.isDataBlock(block) && card.value(block) != null),
+      childrenPadding: const EdgeInsets.all(12),
+      children: [
+        Column(
+          spacing: 12,
+          children: [
+            for (var sector = 0; sector < card.sectorCount; sector++)
+              _sector(card, sector),
+          ],
+        ),
+      ],
+    ),
   );
 
   Widget _selection(
@@ -507,7 +560,7 @@ class _MifareValueBlocksToolState extends State<MifareValueBlocksTool> {
                 controller: _amount,
                 enabled: !_busy,
                 decoration: InputDecoration(
-                  labelText: l.value,
+                  labelText: l.amount,
                   border: const OutlineInputBorder(),
                 ),
                 keyboardType: const TextInputType.numberWithOptions(
@@ -570,106 +623,121 @@ class _MifareValueBlocksToolState extends State<MifareValueBlocksTool> {
     );
   }
 
+  Widget _intro(bool connected) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(
+        spacing: 12,
+        children: [
+          Icon(
+            Icons.account_balance_wallet_outlined,
+            size: 48,
+            color: Theme.of(context).colorScheme.primary,
+          ),
+          Text(l.value_block_intro, textAlign: TextAlign.center),
+          Text(l.value_block_scan_classic, textAlign: TextAlign.center),
+          FilledButton.icon(
+            onPressed: _busy || !connected ? null : _scan,
+            icon: const Icon(Icons.nfc),
+            label: Text(l.value_block_scan),
+          ),
+          if (!connected) Text(l.device_required),
+        ],
+      ),
+    ),
+  );
+
+  Widget _summary(MifareValueBlocks card, bool connected) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: [
+          Text(_info!.tech, style: Theme.of(context).textTheme.titleMedium),
+          Text('${l.uid}: ${_info!.uid}'),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              FilledButton.tonalIcon(
+                onPressed: _busy || !connected ? null : _scan,
+                icon: const Icon(Icons.nfc),
+                label: Text(l.value_block_scan),
+              ),
+              if (_dictionaryChecked)
+                OutlinedButton.icon(
+                  onPressed: _busy || !connected
+                      ? null
+                      : () => _run(() => _readLayout(card)),
+                  icon: const Icon(Icons.refresh),
+                  label: Text(l.value_block_refresh),
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final connected = context.watch<ChameleonGUIState>().communicator != null;
     final card = _card;
+    // Nothing to show until the keys have opened at least one block.
+    final read = card != null && card.blocks.any((block) => block != null);
+
     return PopScope(
       canPop: !_busy,
       child: Scaffold(
         appBar: AppBar(title: Text(l.live_value_blocks)),
         body: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: _busy || !connected ? null : _scan,
-                        icon: const Icon(Icons.nfc),
-                        label: Text(l.value_block_scan),
-                      ),
-                      if (card != null && _dictionaryChecked)
-                        OutlinedButton.icon(
-                          onPressed: _busy || !connected
-                              ? null
-                              : () => _run(() => _readLayout(card)),
-                          icon: const Icon(Icons.refresh),
-                          label: Text(l.value_block_refresh),
-                        ),
-                      if (_info != null) ...[
-                        Chip(label: Text(_info!.uid)),
-                        Chip(label: Text(_info!.tech)),
-                      ],
-                    ],
-                  ),
-                  if (!connected) Text(l.device_required),
-                  const SizedBox(height: 12),
-                  SizedBox(
-                    key: const ValueKey('value-progress'),
-                    height: 4,
-                    child: _busy ? const LinearProgressIndicator() : null,
-                  ),
-                  if (card == null && _error != null)
-                    Text(
-                      _error!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
-                    ),
-                ],
-              ),
+            SizedBox(
+              key: const ValueKey('value-progress'),
+              height: 4,
+              child: _busy ? const LinearProgressIndicator() : null,
             ),
             Expanded(
-              child: card == null
-                  ? Center(child: Text(l.value_block_scan_classic))
-                  : LayoutBuilder(
-                      builder: (context, constraints) {
-                        final recovery = _recovery(card);
-                        final layout = _layout(card);
-                        final actions = _actions(card);
-                        if (constraints.maxWidth >= 1000) {
-                          return Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: ListView(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    16,
-                                    0,
-                                    8,
-                                    16,
-                                  ),
-                                  children: [recovery, layout],
-                                ),
-                              ),
-                              SizedBox(
-                                width: 380,
-                                child: ListView(
-                                  padding: const EdgeInsets.fromLTRB(
-                                    8,
-                                    0,
-                                    16,
-                                    16,
-                                  ),
-                                  children: [actions],
-                                ),
-                              ),
-                            ],
-                          );
-                        }
-                        return ListView(
-                          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
-                          children: [recovery, actions, layout],
-                        );
-                      },
+              // A scroll view rather than a lazy list, so the typed amount
+              // and open sections survive scrolling.
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 640),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      spacing: 12,
+                      children: [
+                        if (card == null)
+                          _intro(connected)
+                        else
+                          _summary(card, connected),
+                        if (card == null && _error != null)
+                          Text(
+                            _error!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                        if (card != null) _recovery(card),
+                        if (read) ...[
+                          _values(card),
+                          _actions(card),
+                          _layout(card),
+                        ] else if (card != null && _error != null)
+                          Text(
+                            _error!,
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ),
+                      ],
                     ),
+                  ),
+                ),
+              ),
             ),
           ],
         ),

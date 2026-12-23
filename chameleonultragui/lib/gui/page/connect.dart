@@ -8,7 +8,7 @@ import 'package:chameleonultragui/gui/menu/dialogs/manual_connect.dart';
 import 'package:chameleonultragui/helpers/flash.dart';
 import 'package:chameleonultragui/helpers/general.dart';
 import 'package:chameleonultragui/main.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 // Localizations
@@ -121,10 +121,7 @@ class _ConnectPageState extends State<ConnectPage> {
       final localizations = AppLocalizations.of(context)!;
       final snackBar = SnackBar(
         content: Text(localizations.android_ble_permissions_missing),
-        action: SnackBarAction(
-          label: localizations.close,
-          onPressed: () {},
-        ),
+        action: SnackBarAction(label: localizations.close, onPressed: () {}),
       );
 
       scaffoldMessenger.hideCurrentSnackBar();
@@ -150,7 +147,8 @@ class _ConnectPageState extends State<ConnectPage> {
 
     try {
       final devices = _normalizeDevices(
-          await appState.connector!.availableChameleons(false));
+        await appState.connector!.availableChameleons(false),
+      );
       if (!mounted) {
         return;
       }
@@ -251,13 +249,16 @@ class _ConnectPageState extends State<ConnectPage> {
         appState.changesMade();
       }
 
-      final connected =
-          await appState.connector!.connectSpecificDevice(chameleonDevice.port);
+      final connected = await appState.connector!.connectSpecificDevice(
+        chameleonDevice.port,
+      );
       if (connected) {
         appState.connector!.pendingConnection = false;
         appState.clearAutoReconnectSuppression(chameleonDevice.port);
-        appState.communicator =
-            ChameleonCommunicator(appState.log!, port: appState.connector);
+        appState.communicator = ChameleonCommunicator(
+          appState.log!,
+          port: appState.connector,
+        );
       } else {
         appState.connector!.pendingConnection = false;
       }
@@ -338,82 +339,96 @@ class _ConnectPageState extends State<ConnectPage> {
     );
   }
 
-  Widget _buildDeviceGrid(AppLocalizations localizations) {
-    return GridView(
-      padding: const EdgeInsets.all(20),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        crossAxisSpacing: 10,
-        mainAxisSpacing: 10,
-        childAspectRatio: 1,
-      ),
-      scrollDirection: Axis.vertical,
+  Widget _buildDeviceList(AppLocalizations localizations) {
+    final theme = Theme.of(context);
+
+    if (_devices.isEmpty) {
+      return ListView(
+        padding: const EdgeInsets.all(32),
+        children: [
+          Icon(Icons.usb_off, size: 72, color: theme.colorScheme.primary),
+          const SizedBox(height: 24),
+          Text(
+            localizations.no_devices_title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.headlineSmall,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            localizations.no_devices_body,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyLarge,
+          ),
+        ],
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
       children: [
-        ..._devices.map<Widget>((chameleonDevice) {
-          return ElevatedButton(
-            onPressed: () => _connectToDevice(chameleonDevice),
-            style: ButtonStyle(
-              shape: WidgetStateProperty.all<RoundedRectangleBorder>(
-                RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18.0),
-                ),
-              ),
-            ),
-            child: Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(8.0),
-                  child: FittedBox(
-                    alignment: Alignment.centerRight,
-                    fit: BoxFit.scaleDown,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            chameleonDevice.type == ConnectionType.ble
-                                ? const Icon(Icons.bluetooth)
-                                : const Icon(Icons.usb),
-                            Text(chameleonDevice.port ?? ""),
-                            if (chameleonDevice.dfu) Text(localizations.dfu),
-                          ],
-                        )
-                      ],
+        for (final chameleonDevice in _devices)
+          Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 640),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Card(
+                  child: InkWell(
+                    onTap: () => _connectToDevice(chameleonDevice),
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Row(
+                        children: [
+                          Image.asset(
+                            chameleonDevice.device == ChameleonDevice.ultra
+                                ? 'assets/black-ultra-standing-front.webp'
+                                : 'assets/black-lite-standing-front.webp',
+                            height: 96,
+                            width: 64,
+                            excludeFromSemantics: true,
+                            errorBuilder: (_, __, ___) =>
+                                const SizedBox(height: 96, width: 64),
+                          ),
+                          const SizedBox(width: 20),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  "Chameleon ${chameleonDeviceName(chameleonDevice.device)}",
+                                  style: theme.textTheme.titleLarge,
+                                ),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      chameleonDevice.type == ConnectionType.ble
+                                          ? Icons.bluetooth
+                                          : Icons.usb,
+                                      size: 18,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(chameleonDevice.port ?? ""),
+                                    ),
+                                    if (chameleonDevice.dfu) ...[
+                                      const SizedBox(width: 8),
+                                      Text(localizations.dfu),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                FittedBox(
-                  alignment: Alignment.topRight,
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.start,
-                    children: [
-                      Text(
-                        "Chameleon ${chameleonDeviceName(chameleonDevice.device)}",
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 20,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: Image.asset(
-                    chameleonDevice.device == ChameleonDevice.ultra
-                        ? 'assets/black-ultra-standing-front.webp'
-                        : 'assets/black-lite-standing-front.webp',
-                    fit: BoxFit.fitHeight,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-                  ),
-                ),
-                const SizedBox(height: 8),
-              ],
+              ),
             ),
-          );
-        }),
+          ),
       ],
     );
   }
@@ -425,9 +440,7 @@ class _ConnectPageState extends State<ConnectPage> {
 
     if (_error != null) {
       return Scaffold(
-        appBar: AppBar(
-          title: Text(localizations.connect),
-        ),
+        appBar: AppBar(title: Text(localizations.connect)),
         body: ErrorPage(errorMessage: _error.toString()),
       );
     }
@@ -435,48 +448,27 @@ class _ConnectPageState extends State<ConnectPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(localizations.connect),
-      ),
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Align(
-              alignment: Alignment.topRight,
-              child: IconButton(
-                tooltip: localizations.scan_for_devices,
-                onPressed: () => _scanNow(manual: true),
-                icon: const Icon(Icons.refresh),
+        actions: [
+          if (appState.connector!.isManualConnectionSupported())
+            IconButton(
+              tooltip: localizations.connect_manually,
+              onPressed: () => showDialog<String>(
+                context: context,
+                builder: (BuildContext dialogContext) => const ManualConnect(),
               ),
+              icon: const Icon(Icons.add),
             ),
-            Expanded(
-              child: (_isLoading && !_initialScanCompleted)
-                  ? const Center(child: CircularProgressIndicator())
-                  : _buildDeviceGrid(localizations),
-            ),
-            if (appState.connector!.isManualConnectionSupported())
-              Align(
-                alignment: Alignment.bottomRight,
-                child: Row(
-                  children: [
-                    const Spacer(),
-                    Padding(
-                      padding: const EdgeInsets.all(8.0),
-                      child: IconButton(
-                        tooltip: localizations.connect_manually,
-                        onPressed: () => showDialog<String>(
-                          context: context,
-                          builder: (BuildContext dialogContext) =>
-                              const ManualConnect(),
-                        ),
-                        icon: const Icon(Icons.add),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
-        ),
+        ],
       ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: () => _scanNow(manual: true),
+        tooltip: localizations.scan_for_devices,
+        icon: const Icon(Icons.refresh),
+        label: Text(localizations.scan_for_devices),
+      ),
+      body: (_isLoading && !_initialScanCompleted)
+          ? const Center(child: LoadingIndicator())
+          : _buildDeviceList(localizations),
     );
   }
 }

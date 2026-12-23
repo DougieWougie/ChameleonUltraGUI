@@ -7,7 +7,7 @@ import 'package:chameleonultragui/helpers/definitions.dart';
 import 'package:chameleonultragui/helpers/general.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logger/logger.dart';
 import 'package:provider/provider.dart';
@@ -60,7 +60,7 @@ void main() {
         );
 
         // Change away and back to prove each callback sends the right command.
-        for (final label in ['Disable', 'NFC field generator']) {
+        for (final label in ['Do nothing', 'NFC field generator']) {
           await tester.ensureVisible(selector);
           await tester.tap(selector);
           await tester.pumpAndSettle();

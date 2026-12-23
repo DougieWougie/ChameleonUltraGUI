@@ -1,5 +1,5 @@
 import 'package:chameleonultragui/connector/serial_abstract.dart';
-import 'package:chameleonultragui/gui/component/card_list.dart';
+import 'package:chameleonultragui/gui/component/card_picker.dart';
 import 'package:chameleonultragui/gui/component/mifare/vanity_sak_checkbox.dart';
 import 'package:chameleonultragui/helpers/definitions.dart';
 import 'package:chameleonultragui/helpers/general.dart';
@@ -8,7 +8,7 @@ import 'package:chameleonultragui/helpers/mifare_classic/write/base.dart';
 import 'package:chameleonultragui/helpers/write.dart';
 import 'package:chameleonultragui/main.dart';
 import 'package:chameleonultragui/sharedprefsprovider.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 // Localizations
@@ -31,41 +31,34 @@ class WriteCardPageState extends State<WriteCardPage> {
   AbstractWriteHelper? baseHelper;
   AbstractWriteHelper? helper;
 
-  Future<String?> cardSelectDialog(BuildContext context) {
-    var appState = context.read<ChameleonGUIState>();
-    var tags = appState.sharedPreferencesProvider.getCards();
+  Future<void> selectCard() async {
+    final appState = context.read<ChameleonGUIState>();
+    final localizations = AppLocalizations.of(context)!;
 
-    tags.sort((a, b) => a.name.compareTo(b.name));
-
-    return showSearch<String>(
-      context: context,
-      delegate: CardSearchDelegate(cards: tags, onTap: onTap),
+    final selectedCard = await showCardPicker(
+      context,
+      appState.sharedPreferencesProvider.getCards(),
+      offer: (_) => true,
     );
-  }
-
-  Future<void> onTap(CardSave selectedCard, dynamic close,
-      AppLocalizations localizations) async {
-    var appState = Provider.of<ChameleonGUIState>(context, listen: false);
+    if (selectedCard == null || !mounted) return;
 
     setState(() {
       card = selectedCard;
-      showVanitySak =
-          mfClassicVanitySakVisibleInWrite(selectedCard.tag, selectedCard.data);
+      showVanitySak = mfClassicVanitySakVisibleInWrite(
+        selectedCard.tag,
+        selectedCard.data,
+      );
       vanitySak = mfClassicVanitySakFromUidHex(selectedCard.uid) ?? false;
       baseHelper = AbstractWriteHelper.getClassByCardType(
-          selectedCard.tag, appState, updateState, localizations);
+        selectedCard.tag,
+        appState,
+        updateState,
+        localizations,
+      );
+      helper = baseHelper?.getAvailableMethods().first;
     });
 
-    if (baseHelper != null) {
-      setState(() {
-        helper = baseHelper!.getAvailableMethods()[0];
-      });
-    }
-
     await helper?.getCardType();
-
-    if (!mounted) return;
-    close(context, selectedCard.name);
   }
 
   Future<void> detectMagicType() async {
@@ -93,11 +86,9 @@ class WriteCardPageState extends State<WriteCardPage> {
         scaffoldMessenger.hideCurrentSnackBar();
         var snackBar = SnackBar(
           content: Text(
-              '${localizations.detected_magic_card_type}: ${helper!.name}'),
-          action: SnackBarAction(
-            label: localizations.close,
-            onPressed: () {},
+            '${localizations.detected_magic_card_type}: ${helper!.name}',
           ),
+          action: SnackBarAction(label: localizations.close, onPressed: () {}),
         );
 
         scaffoldMessenger.showSnackBar(snackBar);
@@ -107,10 +98,7 @@ class WriteCardPageState extends State<WriteCardPage> {
 
     var snackBar = SnackBar(
       content: Text(localizations.failed_to_detect_magic_card_type),
-      action: SnackBarAction(
-        label: localizations.close,
-        onPressed: () {},
-      ),
+      action: SnackBarAction(label: localizations.close, onPressed: () {}),
     );
 
     scaffoldMessenger.showSnackBar(snackBar);
@@ -169,18 +157,12 @@ class WriteCardPageState extends State<WriteCardPage> {
     if (success) {
       snackBar = SnackBar(
         content: Text(localizations.magic_success_write),
-        action: SnackBarAction(
-          label: localizations.close,
-          onPressed: () {},
-        ),
+        action: SnackBarAction(label: localizations.close, onPressed: () {}),
       );
     } else {
       snackBar = SnackBar(
         content: Text(localizations.magic_failed_write),
-        action: SnackBarAction(
-          label: localizations.close,
-          onPressed: () {},
-        ),
+        action: SnackBarAction(label: localizations.close, onPressed: () {}),
       );
     }
 
@@ -204,8 +186,10 @@ class WriteCardPageState extends State<WriteCardPage> {
         context: context,
         builder: (BuildContext context) => AlertDialog(
           title: Text(localizations.no_supported),
-          content: Text(localizations.lite_no_read,
-              style: const TextStyle(fontWeight: FontWeight.bold)),
+          content: Text(
+            localizations.lite_no_read,
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
           actions: <Widget>[
             TextButton(
               onPressed: () => Navigator.pop(context, localizations.ok),
@@ -264,10 +248,7 @@ class WriteCardPageState extends State<WriteCardPage> {
         if (!mounted) return;
         snackBar = SnackBar(
           content: Text(localizations.magic_failed_write),
-          action: SnackBarAction(
-            label: localizations.close,
-            onPressed: () {},
-          ),
+          action: SnackBarAction(label: localizations.close, onPressed: () {}),
         );
 
         scaffoldMessenger.hideCurrentSnackBar();
@@ -296,54 +277,138 @@ class WriteCardPageState extends State<WriteCardPage> {
     });
   }
 
-  List<Widget> createButtonsForStep(ControlsDetails details, int step) {
+  List<Widget> createButtonsForStep(int step) {
     var localizations = AppLocalizations.of(context)!;
-    List<Widget> widgets = [];
 
     if (written) {
-      widgets.add(TextButton(
-        onPressed: (progress == -1) ? onStepContinue : null,
-        child: Text(localizations.write_again),
-      ));
-
-      widgets.add(TextButton(
-        onPressed: (progress == -1) ? onStepReset : null,
-        child: Text(localizations.reset),
-      ));
-    } else {
-      if (step == 0 || step == 1) {
-        widgets.add(TextButton(
-          onPressed:
-              (step == 0 && card == null || step == 1 && baseHelper == null)
-                  ? null
-                  : onStepContinue,
-          child: Text(localizations.next),
-        ));
-      }
-
-      if (step == 2) {
-        widgets.add(TextButton(
-          onPressed: (helper != null && helper!.isReady() && progress == -1)
-              ? onStepContinue
-              : null,
-          child: Text(localizations.write_data_to_magic_card),
-        ));
-      }
-
-      if (step != 0) {
-        widgets.add(TextButton(
-          onPressed: onStepBack,
-          child: Text(localizations.back),
-        ));
-      }
+      return [
+        TextButton(
+          onPressed: (progress == -1) ? onStepReset : null,
+          child: Text(localizations.reset),
+        ),
+        FilledButton(
+          onPressed: (progress == -1) ? onStepContinue : null,
+          child: Text(localizations.write_again),
+        ),
+      ];
     }
 
-    return widgets;
+    final canContinue = switch (step) {
+      0 => card != null,
+      1 => baseHelper != null,
+      _ => helper != null && helper!.isReady() && progress == -1,
+    };
+
+    return [
+      if (step != 0)
+        TextButton(onPressed: onStepBack, child: Text(localizations.back)),
+      FilledButton(
+        onPressed: canContinue ? onStepContinue : null,
+        child: Text(
+          step == 2
+              ? localizations.write_data_to_magic_card
+              : localizations.next,
+        ),
+      ),
+    ];
   }
 
-  @override
-  void initState() {
-    super.initState();
+  Widget _buildCardChoice(AppLocalizations localizations) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          style: const ButtonStyle(
+            minimumSize: WidgetStatePropertyAll(Size.fromHeight(56)),
+          ),
+          onPressed: selectCard,
+          icon: card == null
+              ? const Icon(Icons.style_outlined)
+              : Icon(
+                  chameleonTagToFrequency(card!.tag) == TagFrequency.hf
+                      ? Icons.contactless
+                      : Icons.sensors,
+                  color: card!.color,
+                ),
+          label: Text(card?.name ?? localizations.select_saved_card),
+        ),
+        if (showVanitySak)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: VanitySakCheckbox(
+              value: vanitySak,
+              onChanged: (v) => setState(() => vanitySak = v!),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildMagicChoice(Map<String, String> typeLocalization) {
+    var localizations = AppLocalizations.of(context)!;
+
+    if (baseHelper == null) {
+      return Text(localizations.writing_is_not_yet_supported);
+    }
+    return Wrap(
+      spacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        DropdownButton<AbstractWriteHelper>(
+          value: helper,
+          items: [
+            for (final helperClass in baseHelper!.getAvailableMethods())
+              DropdownMenuItem<AbstractWriteHelper>(
+                value: helperClass,
+                child: Text(typeLocalization[helperClass.name]!),
+              ),
+          ],
+          onChanged: (AbstractWriteHelper? helperClass) {
+            setState(() {
+              helper = helperClass;
+            });
+          },
+        ),
+        if (baseHelper!.autoDetect)
+          TextButton(
+            onPressed: detectMagicType,
+            child: Text(localizations.auto_detect_magic_card),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildWrite() {
+    var localizations = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+
+    if (progress != -1) {
+      return LinearProgressIndicator(value: progress.toDouble() / 100);
+    }
+    if (helper == null || !helper!.isReady()) {
+      return (helper != null && helper!.writeWidgetSupported())
+          ? helper!.getWriteWidget(context, setState)
+          : Text(localizations.error);
+    }
+    final warning = localizations.otp_magic_warning(
+      localizations.write_data_to_magic_card,
+    );
+    if (helper!.getFailedBlocks().isNotEmpty) {
+      return Text(
+        "$warning ${localizations.some_blocks_failed_to_write}: ${helper!.getFailedBlocks().join(", ")}",
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      spacing: 8,
+      children: [
+        Text(warning),
+        Text(
+          localizations.keep_stable_warning,
+          style: TextStyle(color: scheme.error, fontWeight: FontWeight.bold),
+        ),
+      ],
+    );
   }
 
   @override
@@ -356,139 +421,124 @@ class WriteCardPageState extends State<WriteCardPage> {
       't55xx': localizations.t55xx,
     };
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(localizations.write_card),
+    final steps = [
+      (
+        title: localizations.select_saved_card_to_write,
+        summary: card?.name,
+        content: () => _buildCardChoice(localizations),
       ),
+      (
+        title: localizations.select_magic_card,
+        summary: helper == null ? null : typeLocalization[helper!.name],
+        content: () => _buildMagicChoice(typeLocalization),
+      ),
+      (
+        title: localizations.write_data_to_magic_card,
+        summary: null,
+        content: _buildWrite,
+      ),
+    ];
+
+    return Scaffold(
+      appBar: AppBar(title: Text(localizations.write_card)),
       body: SingleChildScrollView(
-          child: Center(
-              child: Stepper(
-        physics: const ClampingScrollPhysics(),
-        controlsBuilder: (BuildContext context, ControlsDetails details) {
-          return Column(children: [
-            const SizedBox(height: 8),
-            Row(
-              children: createButtonsForStep(details, step),
-            )
-          ]);
-        },
-        currentStep: step,
-        steps: [
-          Step(
-            title: Text(localizations.select_saved_card_to_write),
-            subtitle: step > 0 && card != null ? Text(card!.name) : null,
-            content: Card(
-              child: Column(
-                children: [
-                  ListTile(
-                    title: Row(children: [
-                      FilterChip(
-                        onSelected: (bool selected) {
-                          cardSelectDialog(context);
-                        },
-                        avatar: (card != null)
-                            ? CircleAvatar(
-                                backgroundColor: Colors.transparent,
-                                child: Icon(
-                                    (chameleonTagToFrequency(card!.tag) ==
-                                            TagFrequency.hf)
-                                        ? Icons.credit_card
-                                        : Icons.wifi,
-                                    color: card!.color),
-                              )
-                            : null,
-                        label: Text((card != null)
-                            ? card!.name
-                            : localizations.select_saved_card),
-                      )
-                    ]),
+        padding: const EdgeInsets.all(16),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 640),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: 12,
+              children: [
+                for (final (index, item) in steps.indexed)
+                  _StepCard(
+                    number: index + 1,
+                    title: item.title,
+                    summary: index < step ? item.summary : null,
+                    done: index < step,
+                    child: index == step
+                        ? Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              item.content(),
+                              const SizedBox(height: 16),
+                              Wrap(
+                                alignment: WrapAlignment.end,
+                                spacing: 8,
+                                children: createButtonsForStep(step),
+                              ),
+                            ],
+                          )
+                        : null,
                   ),
-                  if (showVanitySak)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                      child: VanitySakCheckbox(
-                          value: vanitySak,
-                          onChanged: (v) => setState(() => vanitySak = v!)),
-                    ),
-                ],
-              ),
+              ],
             ),
-            isActive: step >= 1,
           ),
-          Step(
-            title: Text(localizations.select_magic_card),
-            subtitle: step > 1 && helper != null
-                ? Text(typeLocalization[helper!.name]!)
-                : null,
-            content: Card(
-              child: ListTile(
-                title: (baseHelper != null)
-                    ? Wrap(
-                        direction: Axis.horizontal,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: <Widget>[
-                            DropdownButton<AbstractWriteHelper>(
-                              value: helper,
-                              items: baseHelper!
-                                  .getAvailableMethods()
-                                  .map<DropdownMenuItem<AbstractWriteHelper>>(
-                                      (AbstractWriteHelper helperClass) {
-                                return DropdownMenuItem<AbstractWriteHelper>(
-                                  value: helperClass,
-                                  child:
-                                      Text(typeLocalization[helperClass.name]!),
-                                );
-                              }).toList(),
-                              onChanged: (AbstractWriteHelper? helperClass) {
-                                setState(() {
-                                  helper = helperClass;
-                                });
-                              },
-                            ),
-                            const SizedBox(width: 8),
-                            if (baseHelper!.autoDetect)
-                              TextButton(
-                                onPressed: () async {
-                                  await detectMagicType();
-                                },
-                                child:
-                                    Text(localizations.auto_detect_magic_card),
-                              )
-                          ])
-                    : Text(localizations.writing_is_not_yet_supported),
-              ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One step of the write, opened only while it is the current one.
+class _StepCard extends StatelessWidget {
+  const _StepCard({
+    required this.number,
+    required this.title,
+    required this.summary,
+    required this.done,
+    required this.child,
+  });
+
+  final int number;
+  final String title;
+  final String? summary;
+  final bool done;
+  final Widget? child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final current = child != null;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: 16,
+                  backgroundColor: current || done
+                      ? scheme.primary
+                      : scheme.surfaceContainerHighest,
+                  foregroundColor: current || done
+                      ? scheme.onPrimary
+                      : scheme.onSurfaceVariant,
+                  child: done
+                      ? const Icon(Icons.check, size: 18)
+                      : Text('$number'),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: theme.textTheme.titleMedium),
+                      if (summary != null)
+                        Text(summary!, style: theme.textTheme.bodyMedium),
+                    ],
+                  ),
+                ),
+              ],
             ),
-            isActive: step >= 2,
-          ),
-          Step(
-            title: Text(localizations.write_data_to_magic_card),
-            content: Card(
-              child: ListTile(
-                title: (progress == -1)
-                    ? (helper != null && helper!.isReady())
-                        ? (helper != null &&
-                                helper!.getFailedBlocks().isNotEmpty)
-                            ? Text(
-                                "${localizations.otp_magic_warning(localizations.write_data_to_magic_card)} ${localizations.some_blocks_failed_to_write}: ${helper!.getFailedBlocks().join(", ")}")
-                            : Column(children: [
-                                Text(localizations.otp_magic_warning(
-                                    localizations.write_data_to_magic_card)),
-                                const SizedBox(height: 8),
-                                Text(localizations.keep_stable_warning,
-                                    style: const TextStyle(
-                                        color: Colors.orange,
-                                        fontWeight: FontWeight.bold))
-                              ])
-                        : (helper != null && helper!.writeWidgetSupported())
-                            ? helper!.getWriteWidget(context, setState)
-                            : Text(localizations.error)
-                    : LinearProgressIndicator(value: progress.toDouble() / 100),
-              ),
-            ),
-            isActive: step >= 3,
-          ),
-        ],
-      ))),
+            if (current) ...[const SizedBox(height: 16), child!],
+          ],
+        ),
+      ),
     );
   }
 }
